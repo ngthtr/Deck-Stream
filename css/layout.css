@@ -1,0 +1,407 @@
+/* layout.css — khung ứng dụng, pager, lưới của 3 trang, responsive.
+   Lưu ý tương thích Chrome 80: KHÔNG dùng `gap` cho flexbox (chỉ có từ Chrome 84),
+   không dùng `inset`, `aspect-ratio`, :has(), :is(). Khoảng cách dùng grid gap. */
+
+/* ---------------------------------------------------------------- Khung */
+.app {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  height: calc(var(--vh) * 100);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ---------------------------------------------------------------- Thanh trạng thái */
+.statusbar {
+  position: relative;
+  flex: 0 0 var(--status-h);
+  height: var(--status-h);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  cursor: pointer;
+  z-index: 2;
+}
+.sb__time {
+  justify-self: start;
+  color: var(--text);
+}
+.sb__host {
+  justify-self: center;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb__right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.sb__fs {
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: var(--sp-3);
+  color: var(--text-2);
+}
+.app.is-fullscreen .sb__fs { opacity: 0.6; }
+.app.no-fullscreen .sb__fs { display: none; }
+.sb__conn {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.sb__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  margin-right: 6px;
+  flex: none;
+}
+.app[data-conn="online"] .sb__dot { background: var(--accent); }
+.app[data-conn="connecting"] .sb__dot { background: var(--warn); }
+.app[data-page="clock"] .sb__time { visibility: hidden; }
+
+/* ---------------------------------------------------------------- Pager */
+.pager {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior: contain;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.pager::-webkit-scrollbar {
+  display: none;
+}
+/* Khi đang kéo chuột hoặc chạy hoạt cảnh chuyển trang thì tắt snap */
+.pager.is-dragging,
+.pager.is-animating {
+  scroll-snap-type: none;
+}
+.pager.is-dragging {
+  cursor: grabbing;
+}
+
+.page {
+  position: relative;
+  flex: 0 0 100vw;
+  width: 100vw;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  padding: var(--sp-2) var(--sp-4);
+}
+
+/* ---------------------------------------------------------------- Chấm trang */
+.dots {
+  flex: 0 0 var(--dots-h);
+  height: var(--dots-h);
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+}
+.dot {
+  width: 36px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: transform .2s var(--ease);
+}
+.dot.is-active::before {
+  background: var(--accent);
+  transform: scale(1.35);
+}
+
+/* ---------------------------------------------------------------- Lớp phủ mất kết nối */
+.offline {
+  position: absolute;
+  top: var(--status-h);
+  bottom: var(--dots-h);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .3s, visibility 0s .3s;
+  z-index: 3;
+}
+.offline::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--bg);
+  opacity: .62;
+}
+.app.is-offline .offline {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .3s;
+}
+.offline__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+.offline__spin {
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  animation: spin 1s steps(12) infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ==========================================================================
+   TRANG 1 — TỔNG QUAN
+   ========================================================================== */
+.ov {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+.ov__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-gap: var(--gap);
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ==========================================================================
+   TRANG 2 — ĐIỀU KHIỂN
+   ========================================================================== */
+.ctl {
+  /* hàng 1: sóng âm (~30%) · hàng 2–3: núm xoay; bên trái ô media chiếm hàng 1–2, 4 ô nút ở hàng 3 */
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
+  grid-template-rows: minmax(0, 30fr) minmax(0, 32fr) minmax(0, 38fr);
+  grid-template-areas:
+    "media viz"
+    "media knobs"
+    "tiles knobs";
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+.ctl > .media { grid-area: media; }
+.ctl__viz { grid-area: viz; }
+.ctl__knobs {
+  grid-area: knobs;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: var(--gap);
+  gap: var(--gap);
+  min-height: 0;
+}
+.ctl__tiles {
+  grid-area: tiles;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-gap: var(--gap);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+/* ==========================================================================
+   TRANG 3 — ĐỒNG HỒ & HẸN GIỜ
+   ========================================================================== */
+.clk {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 66fr) minmax(0, 34fr);
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+.clk__left {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* hàng đồng hồ: giờ bên trái, ngày dương / âm + đang phát bên phải (chạm = "chỉ đồng hồ") */
+.clk__face {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.clk__info {
+  min-width: 0;
+  margin-left: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* lịch + đếm ngược dưới đồng hồ: cao cố định (--cal-h), đồng hồ chiếm phần còn lại */
+.clk__cal {
+  flex: none;
+  height: var(--cal-h);
+  margin-top: var(--gap);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+/* màn ngang hẹp: lịch cần đủ rộng cho 7 cột (ngày âm "1/11") */
+@media (max-width: 760px) and (orientation: landscape) {
+  .clk__cal { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
+}
+/* Chỉ đồng hồ (chạm vào đồng hồ hoặc menu ⚙): ẩn ô hẹn giờ, đồng hồ chiếm cả trang */
+.clk.is-clock-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.clk.is-clock-only .timer,
+.clk.is-clock-only .clk__cal { display: none; }
+.clk.is-clock-only .clock { font-size: var(--fs-clock-full); }
+.clk.is-clock-only .clk__left { justify-content: center; }
+.clk.is-clock-only .clk__face {
+  flex: 1 1 auto;
+  flex-direction: column;
+  text-align: center;
+}
+.clk.is-clock-only .clk__info {
+  margin-left: 0;
+  align-items: center;
+}
+
+/* Màn hẹp hơn ~19:10 và thấp (vd. 640×360): ô hẹn giờ cần rộng hơn một chút */
+@media (max-height: 420px) and (max-aspect-ratio: 19/10) {
+  .clk {
+    grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
+  }
+}
+
+/* ==========================================================================
+   TRANG 4 — LỊCH HỌP
+   ========================================================================== */
+.mt {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+
+/* ==========================================================================
+   XOAY DỌC — mỗi trang một cột, cuộn dọc BÊN TRONG trang
+   ========================================================================== */
+@media (orientation: portrait) {
+  .page {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ov {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(clamp(150px, calc(var(--vh) * 22), 260px), auto);
+  }
+
+  .ctl {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "media" "viz" "knobs" "tiles";
+  }
+  .ctl__viz {
+    height: clamp(72px, calc(var(--vh) * 12), 130px);
+  }
+  .ctl__knobs {
+    height: clamp(240px, calc(var(--vh) * 34), 380px);
+  }
+  .ctl__tiles {
+    grid-template-rows: none;
+    grid-auto-rows: clamp(56px, calc(var(--vh) * 8), 80px);
+  }
+
+  .mt {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mt__now { min-height: clamp(260px, calc(var(--vh) * 40), 420px); }
+
+  .clk,
+  .clk.is-clock-only {
+    height: auto;
+    min-height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clk.is-clock-only .clk__left { min-height: 100%; }
+  .clk .clock { font-size: clamp(64px, min(32vw, calc(var(--vh) * 24)), 340px); }
+  .clk__face {
+    flex-direction: column;
+    text-align: center;
+    padding: var(--sp-4) 0;
+  }
+  .clk__info {
+    margin-left: 0;
+    align-items: center;
+  }
+  .clk__face { flex: none; }
+  .clk__cal {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clk__cal .cal {
+    height: clamp(220px, 64vw, 320px);
+  }
+}

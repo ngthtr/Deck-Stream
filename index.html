@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Sub Screen</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="preload" href="assets/fonts/Lato-Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="assets/fonts/Lato-Light.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <div class="app" id="app" data-conn="connecting" data-page="overview">
+    <header class="statusbar" id="statusbar" role="button" tabindex="0" aria-label="Toggle full screen" title="Tap to toggle full screen">
+      <span class="sb__time" data-ref="time">--:--</span>
+      <span class="sb__host" data-ref="host">Looking for PC…</span>
+      <span class="sb__right">
+        <span class="sb__conn"><span class="sb__dot"></span><span data-ref="conn">Connecting</span></span>
+        <svg class="icon sb__fs" data-ref="fs" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-fullscreen"></use></svg>
+      </span>
+    </header>
+
+    <main class="pager" id="pager">
+      <section class="page" data-page="overview" aria-label="Overview"></section>
+      <section class="page" data-page="controls" aria-label="Controls"></section>
+      <section class="page" data-page="clock" aria-label="Clock and timer"></section>
+      <section class="page" data-page="meetings" aria-label="Meetings"></section>
+    </main>
+
+    <div class="offline" id="offline" aria-live="polite">
+      <div class="offline__box"><span class="offline__spin"></span><span>Reconnecting…</span></div>
+    </div>
+
+    <nav class="dots" id="dots" aria-label="Pages"></nav>
+  </div>
+
+  <div class="dim" id="dim" aria-hidden="true">
+    <div class="dim__clock" data-ref="clock">--:--</div>
+    <div class="dim__timer" data-ref="timer"></div>
+  </div>
+
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="sheet__scrim" data-ref="scrim"></div>
+    <div class="sheet__panel" data-ref="panel">
+      <div class="sheet__title" data-ref="title"></div>
+      <div class="sheet__list" data-ref="list"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

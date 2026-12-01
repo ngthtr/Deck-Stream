@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<title>Size matrix — responsive check</title>
+<style>
+  body { margin: 0; padding: 12px; background: #1a1a1a; color: #ddd; font: 13px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  .bar { margin-bottom: 12px; }
+  .bar a, .bar button { color: #8AB4F8; margin-right: 10px; background: none; border: 0; font: inherit; cursor: pointer; }
+  .grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  figure { margin: 0 14px 18px 0; }
+  figcaption { margin-bottom: 4px; }
+  figcaption .bad { color: #D96C6C; }
+  figcaption .ok { color: #7c7; }
+  .frame { position: relative; overflow: hidden; outline: 1px solid #444; }
+  .frame iframe { border: 0; transform-origin: 0 0; position: absolute; top: 0; left: 0; background: #000; }
+  pre { white-space: pre-wrap; font-size: 12px; background: #000; padding: 8px; }
+</style>
+</head>
+<body>
+<h1>Size matrix (CSS px) — each frame is a real viewport, scaled down for viewing</h1>
+<div class="bar">
+  Page: <a href="?page=0">Overview</a><a href="?page=1">Controls</a><a href="?page=2">Clock</a><a href="?page=3">Meetings</a>
+  · Add app params via <code>&amp;app=scenario%3Dhot</code>
+  · <button id="rerun">Re-run checks</button>
+  · <b id="sum">running…</b>
+</div>
+<details id="resbox"><summary>Self-check results (overflow / clipped / text &lt; 12px / touch target &lt; 48px)</summary>
+<pre id="results">running…</pre></details>
+<div class="grid" id="grid"></div>
+
+<script>
+(function () {
+  var SIZES = [
+    [1600, 720], [915, 412], [851, 393], [800, 360], [640, 360],
+    [1280, 800], [1024, 768], [1920, 1080], [412, 915], [360, 800],
+    // landscape tablet/phone inside Chrome (with address bar) and full screen
+    [1005, 424], [1005, 600], [960, 540], [732, 412],
+  ];
+  var q = new URLSearchParams(location.search);
+  var page = Number(q.get('page') || 0);
+  var appQs = q.get('app') || '';
+  var scale = Number(q.get('scale') || 0.42);
+  var only = q.get('only'); // vd. only=800x360
+  try { localStorage.setItem('ssc.page', JSON.stringify(page)); } catch (e) {}
+  // &ls=key=JSON-value (repeatable), e.g. &ls=ssc.clockOnly%3Dtrue — sets localStorage for the app
+  q.getAll('ls').forEach(function (kv) {
+    var i = kv.indexOf('=');
+    try { localStorage.setItem(kv.slice(0, i), kv.slice(i + 1)); } catch (e) {}
+  });
+
+  var grid = document.getElementById('grid');
+  var frames = [];
+  SIZES.forEach(function (sz) {
+    var w = sz[0], h = sz[1];
+    if (only && only !== w + 'x' + h) return;
+    var s = only ? 1 : scale;
+    var fig = document.createElement('figure');
+    var cap = document.createElement('figcaption');
+    cap.textContent = w + '×' + h + (w < h ? ' (portrait)' : '');
+    var box = document.createElement('div');
+    box.className = 'frame';
+    box.style.width = Math.round(w * s) + 'px';
+    box.style.height = Math.round(h * s) + 'px';
+    var f = document.createElement('iframe');
+    f.width = w; f.height = h;
+    f.style.width = w + 'px'; f.style.height = h + 'px';
+    f.style.transform = 'scale(' + s + ')';
+    f.src = '../index.html?' + appQs;
+    box.appendChild(f);
+    fig.appendChild(cap); fig.appendChild(box);
+    grid.appendChild(fig);
+    frames.push({ w: w, h: h, f: f, cap: cap });
+  });
+
+  function check(fr) {
+    var doc = fr.f.contentDocument;
+    var win = fr.f.contentWindow;
+    var out = [];
+    var portrait = fr.h > fr.w;
+    var pages = doc.querySelectorAll('.page');
+    var names = ['overview', 'controls', 'clock', 'meetings'];
+    function desc(el) {
+      var s = el.tagName.toLowerCase();
+      if (el.getAttribute('data-ref')) s += '[' + el.getAttribute('data-ref') + ']';
+      else if (el.className && typeof el.className === 'string') s += '.' + el.className.trim().split(/\s+/).join('.');
+      return s;
+    }
+    for (var p = 0; p < pages.length; p++) {
+      var pg = pages[p];
+      var pr = pg.getBoundingClientRect();
+      if (!portrait && pg.scrollHeight > pg.clientHeight + 1)
+        out.push('ERROR ' + names[p] + ': page scrolls vertically (' + pg.scrollHeight + ' > ' + pg.clientHeight + ')');
+      if (pg.scrollWidth > pg.clientWidth + 1)
+        out.push('ERROR ' + names[p] + ': page overflows horizontally (' + pg.scrollWidth + ' > ' + pg.clientWidth + ')');
+      var els = pg.querySelectorAll('*');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        var r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        var cs = win.getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+        // the slider fill is moved with transform and clipped by the card — by design
+        if (el.closest('.vslider__level')) continue;
+        // inside an intentional vertical scroll area (meetings agenda): rows below the fold are fine
+        if (el.closest('.mt__list') && el !== el.closest('.mt__list')) continue;
+        // outside the page (horizontally)
+        if (r.left < pr.left - 1 || r.right > pr.right + 1)
+          out.push('ERROR ' + names[p] + ': ' + desc(el) + ' overflows the page horizontally');
+        if (!portrait && (r.top < pr.top - 1 || r.bottom > pr.bottom + 1))
+          out.push('ERROR ' + names[p] + ': ' + desc(el) + ' overflows the page vertically (' + Math.round(r.bottom - pr.bottom) + 'px)');
+        // content clipped inside a card / tile
+        if ((el.classList.contains('card') || el.classList.contains('tile')) && !el.classList.contains('vslider')) {
+          if (el.scrollHeight > el.clientHeight + 1)
+            out.push('ERROR ' + names[p] + ': ' + desc(el) + ' content clipped vertically (' + el.scrollHeight + ' > ' + el.clientHeight + ')');
+          if (el.scrollWidth > el.clientWidth + 1)
+            out.push('ERROR ' + names[p] + ': ' + desc(el) + ' content clipped horizontally (' + el.scrollWidth + ' > ' + el.clientWidth + ')');
+        }
+        // minimum text size 12px
+        if (el.childNodes.length && el.firstChild.nodeType === 3 && el.textContent.trim() && parseFloat(cs.fontSize) < 12)
+          out.push('ERROR ' + names[p] + ': ' + desc(el) + ' text ' + cs.fontSize);
+        // touch target
+        var tag = el.tagName.toLowerCase();
+        if ((tag === 'button' || el.getAttribute('role') === 'slider') && !el.classList.contains('media__source')) {
+          // real touch target = element + extending ::before/::after (seek bar) or parent box (segmented)
+          var hit = r;
+          if (el.classList.contains('segmented__btn')) hit = el.parentNode.getBoundingClientRect();
+          var ext = win.getComputedStyle(el, '::before');
+          var extH = ext.content !== 'none' && ext.position === 'absolute' ? (parseFloat(ext.top) < 0 ? -parseFloat(ext.top) : 0) + (parseFloat(ext.bottom) < 0 ? -parseFloat(ext.bottom) : 0) : 0;
+          if (hit.height + extH < 47.5 || Math.min(hit.width, r.width) < 47.5)
+            out.push('NOTE ' + names[p] + ': ' + desc(el) + ' touch target ' + Math.round(r.width) + '×' + Math.round(r.height));
+        }
+        // text truncated with an ellipsis
+        if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1)
+          out.push('truncated ' + names[p] + ': ' + desc(el) + ' "' + el.textContent.trim().slice(0, 40) + '"');
+      }
+    }
+    // sibling control blocks must not overlap (e.g. timer ring over the chips)
+    var groups = doc.querySelectorAll('.timer__body, .timer, .ctl__grid, .ov__metrics, .media, .clk, .ov, .ctl');
+    for (var g = 0; g < groups.length; g++) {
+      var kids = Array.prototype.filter.call(groups[g].children, function (k) {
+        var b = k.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && win.getComputedStyle(k).position !== 'absolute';
+      });
+      for (var a = 0; a < kids.length; a++) for (var b2 = a + 1; b2 < kids.length; b2++) {
+        var r1 = kids[a].getBoundingClientRect(), r2 = kids[b2].getBoundingClientRect();
+        var ox = Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left);
+        var oy = Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top);
+        if (ox > 2 && oy > 2) out.push('ERROR overlap: ' + desc(kids[a]) + ' ⟷ ' + desc(kids[b2]));
+      }
+    }
+    // the ring must stay inside its cell
+    var rings = doc.querySelectorAll('.ring');
+    for (var k = 0; k < rings.length; k++) {
+      var rr = rings[k].getBoundingClientRect(), cr = rings[k].parentNode.getBoundingClientRect();
+      if (rr.width && (rr.top < cr.top - 1 || rr.bottom > cr.bottom + 1 || rr.left < cr.left - 1 || rr.right > cr.right + 1))
+        out.push('ERROR timer ring overflows its cell (' + Math.round(rr.height) + ' > ' + Math.round(cr.height) + ')');
+    }
+    return out;
+  }
+
+  function runAll() {
+    var lines = [];
+    var total = 0;
+    frames.forEach(function (fr) {
+      var res;
+      try { res = check(fr); } catch (e) { res = ['ERROR check failed: ' + e.message]; }
+      var errs = res.filter(function (l) { return l.indexOf('ERROR') === 0; }).length;
+      total += errs;
+      fr.cap.innerHTML = fr.w + '×' + fr.h + (fr.w < fr.h ? ' (portrait)' : '') +
+        ' — <span class="' + (errs ? 'bad' : 'ok') + '">' + (errs ? errs + (errs === 1 ? ' error' : ' errors') : 'OK') + '</span>';
+      lines.push('== ' + fr.w + 'x' + fr.h + ' ==');
+      lines = lines.concat(res.length ? res : ['(no issues)']);
+    });
+    lines.unshift('TOTAL ERRORS: ' + total);
+    var bad = frames.filter(function (fr) { return /error/.test(fr.cap.textContent); })
+      .map(function (fr) { return fr.w + '×' + fr.h; });
+    var sum = document.getElementById('sum');
+    sum.textContent = 'Total: ' + total + ' errors / ' + frames.length + ' sizes' + (bad.length ? ' — ' + bad.join(', ') : '');
+    sum.className = total ? 'bad' : 'ok';
+    document.getElementById('resbox').open = total > 0; // errors → open the list
+    document.getElementById('results').textContent = lines.join('\n');
+    document.body.setAttribute('data-done', '1');
+  }
+
+  var loaded = 0;
+  frames.forEach(function (fr) {
+    fr.f.addEventListener('load', function () {
+      loaded++;
+      if (loaded === frames.length) setTimeout(runAll, 2500);
+    });
+  });
+  document.getElementById('rerun').addEventListener('click', runAll);
+})();
+</script>
+</body>
+</html>
