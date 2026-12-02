@@ -31,6 +31,7 @@ from sscpc.stats import StatsProvider  # noqa: E402
 from sscpc.system import SystemActions  # noqa: E402
 from sscpc.timer import TimerService  # noqa: E402
 from sscpc.viz import VizService  # noqa: E402
+from sscpc.keys import KeyRateService  # noqa: E402
 from sscpc.weather import WeatherProvider  # noqa: E402
 from sscpc.meetings import MeetingsProvider  # noqa: E402
 from sscpc.ws import WebSocket, WSClosed, handshake  # noqa: E402
@@ -50,6 +51,7 @@ class Hub:
         self.system = SystemActions(allow_power=args.allow_power, dry_run=args.dry_run)
         self.timer = TimerService(self)
         self.viz = VizService(self)
+        self.keys = KeyRateService(self, enabled=not args.no_keys)
         self.weather = WeatherProvider(self, args.weather, args.weather_latlon)
         self.meetings = MeetingsProvider(self, args.ms_client_id, args.ms_tenant, args.meetings_interval)
         self.last_stats = None
@@ -134,6 +136,9 @@ class Hub:
             if action == "viz.subscribe":  # gắn với từng kết nối, không qua dispatch chung
                 self.viz.subscribe(ws, bool(value))
                 err = None
+            elif action == "keys.subscribe":  # tốc độ gõ: chỉ đếm số lần nhấn, không gửi phím nào
+                self.keys.subscribe(ws, bool(value))
+                err = None
             else:
                 err = await self.dispatch(action, value)
         except Exception as e:
@@ -170,6 +175,7 @@ class Hub:
         finally:
             self.clients.discard(ws)
             self.viz.drop(ws)
+            self.keys.drop(ws)
             await ws.close()
             log.info("Điện thoại ngắt kết nối: %s", peer)
 
@@ -225,6 +231,7 @@ async def main(args):
     finally:
         log.info("Đang dừng…")
         hub.viz.stop()
+        hub.keys.stop()
         for t in tasks:
             t.cancel()
         for ws in list(hub.clients):
@@ -262,6 +269,8 @@ def parse_args(argv=None):
                    help="Directory (tenant) ID của công ty (mặc định: organizations)")
     p.add_argument("--meetings-interval", metavar="SEC", type=int, default=1800,
                    help="đọc lại lịch mỗi bao nhiêu giây (mặc định 1800 = 30 phút)")
+    p.add_argument("--no-keys", action="store_true",
+                   help="không đọc bàn phím (tắt hiệu ứng tốc độ gõ ở trang Điều khiển)")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 

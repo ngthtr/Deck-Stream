@@ -5,6 +5,7 @@
 //   ?fail=0.3                                         (mock: tỉ lệ ack lỗi, để thử hoàn tác)
 //   ?viz=1                                            (mock: gửi khung sóng âm như PC thật)
 //   ?meetings=ok|signin|disabled|error|empty          (mock: trạng thái trang Meetings)
+//   ?keys=noaccess|disabled                           (mock: PC không đọc được bàn phím)
 //   ?debug=1                                          (bảng debug + log command)
 //
 // Đây là NƠI DUY NHẤT biết đến các DataSource. Thêm nguồn mới: thêm 1 dòng vào SOURCES.
@@ -31,6 +32,7 @@ const SOURCES = {
         failRate: Number(p.get('fail')) || 0,
         vizFrames: p.get('viz') === '1',
         meetings: p.get('meetings') || 'ok',
+        keys: p.get('keys') || null,
       })
     ),
   ws: (p) =>

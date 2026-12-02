@@ -26,6 +26,22 @@ export const CONFIG = Object.freeze({
   staleAfterMs: 10000,
 
   /** Sóng âm (trang Điều khiển) */
+  /** Ô tốc độ gõ (trang Điều khiển). WPM = số lần nhấn / 5 mỗi phút (gồm cả Backspace). */
+  typing: Object.freeze({
+    fps: 30,
+    windowSec: 10, // dải vạch hiển thị bấy nhiêu giây gần nhất
+    /** Cửa sổ trượt tính tốc độ: mỗi phím được tính dần vào trong riseSec, giữ nguyên tới holdSec rồi
+     *  giảm êm về 0 tại endSec → ngừng gõ thì tốc độ về đúng 0 sau endSec. Dài hơn = êm hơn, chậm hơn. */
+    kernel: Object.freeze({ riseSec: 0.2, holdSec: 0.8, endSec: 1.4 }),
+    minScaleWpm: 60, // trục dọc tối thiểu; gõ nhanh hơn thì tự giãn
+    idleSec: 2, // không gõ bấy nhiêu giây → "Idle"
+    /** Màu theo tốc độ (WPM): từ mức `at` trở lên dùng biến màu `color` — chỉ 3 tông */
+    tiers: Object.freeze([
+      Object.freeze({ at: 0, color: '--type-1' }),
+      Object.freeze({ at: 35, color: '--type-2' }),
+      Object.freeze({ at: 70, color: '--type-3' }),
+    ]),
+  }),
   viz: Object.freeze({
     fps: 30, // vẽ tối đa bấy nhiêu khung/giây (máy yếu: giảm xuống 20)
     barMinPx: 12, // bề rộng tối thiểu một cột (gồm khe) → số cột tự theo bề rộng ô

@@ -13,6 +13,7 @@ export const MSG = Object.freeze({
   MEETINGS: 'meetings', // lịch họp Microsoft 365 (server đọc qua Graph, 30 phút/lần)
   WEATHER: 'weather', // thời tiết nơi đặt PC (server lấy từ Open-Meteo, ~15 phút/lần)
   VIZ: 'viz', // sóng âm: { bands: number[0–100] } ~25 lần/giây, chỉ gửi khi điện thoại đăng ký
+  KEYS: 'keys', // tốc độ gõ: { n } số lần nhấn trong ~100 ms, hoặc { available, error } — chỉ khi đã đăng ký
   ACK: 'ack',
   CMD: 'cmd',
 });
@@ -58,6 +59,7 @@ export const ACTION = Object.freeze({
   MEETINGS_REFRESH: 'meetings.refresh', // đọc lại lịch ngay
   MEETINGS_SIGN_IN: 'meetings.signIn', // xin mã đăng nhập mới (device code)
 
+  KEYS_SUBSCRIBE: 'keys.subscribe', // value: boolean — bật/tắt luồng đếm phím (PC chỉ đọc bàn phím khi có người xem)
   VIZ_SUBSCRIBE: 'viz.subscribe', // value: boolean — bật/tắt luồng sóng âm (PC chỉ thu âm khi có người xem)
 });
 

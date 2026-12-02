@@ -1480,6 +1480,80 @@ button.knob__btn:active { background: var(--placeholder); }
   width: 100%;
   height: 100%;
 }
+/* Tốc độ gõ: số WPM bên trái, dải vạch phím + đường tốc độ (canvas, typing.js) bên phải.
+   Màu số theo tông tốc độ: is-t0 xám · is-t1 trắng · is-t2 xanh sáng */
+.typing {
+  display: flex;
+  align-items: stretch;
+  padding: var(--sp-2) var(--sp-3);
+  min-height: 0;
+  overflow: hidden;
+}
+.typing__read {
+  flex: none;
+  width: clamp(96px, 30%, 180px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  margin-right: var(--sp-3);
+}
+.typing__label {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.typing__num {
+  display: flex;
+  align-items: baseline;
+  line-height: 1;
+  margin: 2px 0;
+  white-space: nowrap;
+}
+.typing__wpm {
+  display: inline-block;
+  font-size: clamp(24px, min(calc(var(--vh) * 9), 4vw), 60px);
+  font-weight: 300;
+  color: var(--type-1);
+  transform-origin: 0 80%;
+  will-change: transform;
+}
+.typing__unit {
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.typing__sub {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.typing.is-t1 .typing__wpm { color: var(--type-2); }
+.typing.is-t2 .typing__wpm { color: var(--type-3); }
+.typing.is-off .typing__wpm { color: var(--text-2); }
+.typing.is-off .typing__strip { opacity: .35; }
+@media (orientation: portrait) {
+  .typing__wpm { font-size: clamp(28px, 10vw, 52px); }
+}
+/* màn thấp: bỏ nhãn "Typing speed" (đơn vị WPM đã đủ nghĩa) */
+@media (max-height: 420px) {
+  .typing__label { display: none; }
+}
+.typing__strip {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.typing__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* xoay dọc: ảnh bìa cỡ cố định, 5 nút dàn đều theo bề rộng màn hình */
 @media (orientation: portrait) {
   .media {

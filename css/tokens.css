@@ -29,6 +29,10 @@
   --viz-3: var(--warn);
   --viz-4: var(--danger);
   /* Lịch (trang Đồng hồ): ngày nghỉ lễ — xanh dương sáng (nổi trên nền đen); sinh nhật — vàng */
+  /* tốc độ gõ: chậm xám → vừa trắng → nhanh xanh sáng */
+  --type-1: var(--text-2);
+  --type-2: var(--text);
+  --type-3: #8AB4F8;
   --cal-important: #8AB4F8;
   --cal-holiday: var(--cal-important);
   --cal-bday: var(--warn); /* sinh nhật: vàng, để phân biệt với ngày lễ */

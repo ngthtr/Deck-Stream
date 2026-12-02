@@ -14,6 +14,7 @@ Hằng số và typedef: `js/data/protocol.js`.
 | `timer` | khi đổi + định kỳ ~5s khi đang chạy | `state` idle\|running\|paused\|done, `durationSec`, `remainingSec`, `onDone` bell\|stopMedia\|sleep\|shutdown, `fadeVolume` |
 | `weather` | khi có số liệu mới (~15 phút/lần); kèm trong snapshot khi kết nối | `place`, `tempC`, `code` (mã WMO), `desc`, `icon` sun\|moon\|cloud-sun\|cloud-moon\|cloud\|fog\|drizzle\|rain\|snow\|storm, `isDay`, `hiC`, `loC`, `humidity`, `updatedAt` (epoch giây). Không bắt buộc: không có / cũ quá 3 giờ → điện thoại ẩn dòng thời tiết |
 | `meetings` | khi đổi trạng thái / sau mỗi lần đọc lịch (30 phút/lần); kèm trong snapshot | `status` ok\|signin\|loading\|error\|disabled, `signIn` `{code,url,expiresAt}`\|null (mã device code để nhập ở microsoft.com/devicelogin), `error`, `updatedAt`, `nextSyncAt`, `items[{id,subject,start,end,allDay,organizer,location,online,showAs,response,cancelled}]` (start/end: epoch giây; lịch từ đầu hôm nay tới 7 ngày sau; KHÔNG có link tham gia) |
+| `keys`  | khi đăng ký / trạng thái đổi; rồi mỗi 50 ms **có** phím nhấn — **chỉ** tới client đã gửi `keys.subscribe true` | `{available, error, devices}` (`error`: `"no-access"` \| `"no-keyboard"` \| `"disabled"`) hoặc `{n}` = số lần nhấn trong ~50 ms. **Không bao giờ** chứa mã phím. UI đọc `store.keys()` / `store.onKeys()` (không qua subscribe) |
 | `viz`   | ~25 lần/giây, **chỉ** tới client đã gửi `viz.subscribe true`; im lặng → 1 khung toàn 0 mỗi 0.5s | `bands[]` 24 số 0–100, dải trầm → bổng (thang log 45 Hz–10 kHz, đã tự cân mức). Không bắt buộc: server không gửi thì điện thoại tự vẽ sóng giả lập. Không đi qua store/subscribe (quá dày), UI đọc `store.viz()` |
 | `ack`   | trả lời mỗi `cmd` | `id` (của cmd), `ok`, `error` (chuỗi hoặc null) |
 
@@ -34,6 +35,8 @@ Ví dụ:
 { "type":"timer", "state":"running", "durationSec":1800, "remainingSec":1453, "onDone":"bell", "fadeVolume":true }
 { "type":"weather", "place":"Hanoi", "tempC":24, "code":3, "desc":"Overcast", "icon":"cloud", "isDay":true,
   "hiC":25, "loC":20, "humidity":81, "updatedAt":1764561600 }
+{ "type":"keys", "available":true, "error":null, "devices":1 }
+{ "type":"keys", "n":3 }
 { "type":"viz", "bands":[62,70,66,58,49,55,61,47,40,44,38,35,41,37,30,28,33,25,22,19,24,17,12,9] }
 { "type":"ack", "id":"6f1c…", "ok":true, "error":null }
 ```
@@ -67,6 +70,7 @@ Mỗi message gửi **trọn nhánh** của nó (không gửi diff). Client nộ
 | `timer.setFade` | boolean |
 | `meetings.refresh` | null — đọc lại lịch ngay (lỗi `not-configured` nếu server chưa bật lịch họp) |
 | `meetings.signIn` | null — xin mã đăng nhập mới khi mã cũ hết hạn |
+| `keys.subscribe` | boolean — như `viz.subscribe` (cùng lúc, cùng trang). Server cũ không biết lệnh này → ack `unknown-action`, ô hiện "Update the PC server" |
 | `viz.subscribe` | boolean — điện thoại gửi `true` khi trang Điều khiển hiện trên màn hình, `false` khi rời trang; gửi lại sau mỗi lần kết nối lại (đăng ký gắn với từng kết nối) |
 
 ## Quy tắc cho server
@@ -79,6 +83,7 @@ Mỗi message gửi **trọn nhánh** của nó (không gửi diff). Client nộ
 5. Gửi `stats` đều đặn: client đóng và nối lại nếu 10 giây không nhận được gì.
 6. Client tự kết nối lại sau 1s → 2s → 5s (giữ 5s). Khi nối lại, server gửi lại `hello` + đủ 4 nhánh.
 7. Sóng âm: chỉ thu âm khi còn ít nhất một client đăng ký `viz` (hết đăng ký → đợi 5s rồi dừng).
+   Tốc độ gõ: tương tự — chỉ mở thiết bị bàn phím khi còn client đăng ký `keys`, đóng sau 5s; chỉ gửi số đếm.
    Khung cũ hơn 1.5s → điện thoại coi như không có dữ liệu thật và chuyển sang sóng giả lập.
 
 "Bấm giờ" và "Màn hình tối khi hẹn giờ" là tính năng cục bộ của điện thoại, không đi qua giao thức.

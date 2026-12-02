@@ -218,20 +218,22 @@
    TRANG 2 — ĐIỀU KHIỂN
    ========================================================================== */
 .ctl {
-  /* hàng 1: sóng âm (~30%) · hàng 2–3: núm xoay; bên trái ô media chiếm hàng 1–2, 4 ô nút ở hàng 3 */
+  /* phải: sóng âm · núm xoay · tốc độ gõ; trái: ô media (hàng 1–2) · 4 ô nút (hàng 3–4) */
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
-  grid-template-rows: minmax(0, 30fr) minmax(0, 32fr) minmax(0, 38fr);
+  grid-template-rows: minmax(0, 19fr) minmax(0, 39fr) minmax(0, 17fr) minmax(0, 25fr);
   grid-template-areas:
     "media viz"
     "media knobs"
-    "tiles knobs";
+    "tiles knobs"
+    "tiles type";
   grid-gap: var(--gap);
   gap: var(--gap);
 }
 .ctl > .media { grid-area: media; }
 .ctl__viz { grid-area: viz; }
+.ctl__type { grid-area: type; }
 .ctl__knobs {
   grid-area: knobs;
   display: grid;
@@ -360,13 +362,16 @@
     height: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: "media" "viz" "knobs" "tiles";
+    grid-template-areas: "media" "viz" "knobs" "type" "tiles";
   }
   .ctl__viz {
     height: clamp(72px, calc(var(--vh) * 12), 130px);
   }
   .ctl__knobs {
     height: clamp(240px, calc(var(--vh) * 34), 380px);
+  }
+  .ctl__type {
+    height: clamp(96px, calc(var(--vh) * 13), 150px);
   }
   .ctl__tiles {
     grid-template-rows: none;

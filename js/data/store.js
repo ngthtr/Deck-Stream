@@ -93,6 +93,10 @@ export function createStore(opts) {
   let source = null;
   /** sóng âm: ~25 bản tin/giây → KHÔNG đi qua commit/subscribe; UI đọc bằng store.viz() trong vòng vẽ */
   let vizFrame = null;
+  /** tốc độ gõ: tổng số lần nhấn đã nhận (cộng dồn) + lúc nhận gần nhất; cũng không qua commit.
+   *  available: null = PC chưa báo, true / false (error: "no-access" | "no-keyboard" | "disabled") */
+  const keyState = { total: 0, at: 0, available: null, error: null };
+  const keyListeners = [];
   let scheduled = 0;
 
   /** debug: in ra console + phát sự kiện 'ssc:log' cho bảng debug trên màn hình */
@@ -211,6 +215,18 @@ export function createStore(opts) {
       case MSG.VIZ:
         if (Array.isArray(msg.bands)) vizFrame = { bands: msg.bands, at: now() };
         break;
+      case MSG.KEYS:
+        if (typeof msg.n === 'number' && msg.n > 0) {
+          keyState.total += msg.n;
+          keyState.at = now();
+          keyState.available = true;
+          keyState.error = null;
+        } else if (typeof msg.available === 'boolean') {
+          keyState.available = msg.available;
+          keyState.error = msg.available ? null : msg.error || 'unavailable';
+        }
+        for (let i = 0; i < keyListeners.length; i++) keyListeners[i](keyState, msg.n || 0);
+        break;
       default:
         // ack do source xử lý; loại lạ thì bỏ qua
         break;
@@ -314,6 +330,16 @@ export function createStore(opts) {
     getState: () => state,
     /** Khung sóng âm mới nhất từ PC: { bands: number[] (0–100), at: ms } hoặc null */
     viz: () => vizFrame,
+    /** Tốc độ gõ: { total, at, available, error } (đối tượng sống, đừng sửa) */
+    keys: () => keyState,
+    /** Gọi cb(keyState, n) mỗi bản tin "keys" (để đánh thức vòng vẽ). Trả về hàm huỷ. */
+    onKeys(cb) {
+      keyListeners.push(cb);
+      return () => {
+        const i = keyListeners.indexOf(cb);
+        if (i >= 0) keyListeners.splice(i, 1);
+      };
+    },
     subscribe,
     dispatch,
     receive,

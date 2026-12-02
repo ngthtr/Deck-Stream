@@ -7,6 +7,8 @@
 //  • scenario: normal | idle | video | hot | offline | timerDone
 //  • sóng âm: luôn nhận lệnh viz.subscribe; chỉ phát khung "viz" khi options.vizFrames (?viz=1),
 //    mặc định im lặng như PC không thu được âm → giao diện tự dùng sóng giả lập của nó
+//  • tốc độ gõ: khi có keys.subscribe, giả lập người gõ theo từng đợt (nhanh/chậm, có lúc nghỉ);
+//    scenario idle → không gõ; options.keys = 'noaccess' | 'disabled' → báo PC không đọc được bàn phím
 //
 // Cùng giao diện với websocket.js: createSource(options) → { connect, send, disconnect }.
 
@@ -54,7 +56,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const round1 = (v) => Math.round(v * 10) / 10;
 
 /**
- * @param {{scenario?: string, failRate?: number, host?: string, vizFrames?: boolean,
+ * @param {{scenario?: string, failRate?: number, host?: string, vizFrames?: boolean, keys?: 'noaccess'|'disabled',
  *           meetings?: 'ok'|'signin'|'disabled'|'error'|'empty'}} [options]
  * @returns {import('../protocol.js').DataSource}
  */
@@ -76,6 +78,10 @@ export function createSource(options) {
   let vizTimer = 0;
   let vizLastSent = 0;
   const vizBands = new Array(24).fill(0);
+  let keysSub = false;
+  let keysTimer = 0;
+  // người gõ giả: đợt gõ (tốc độ mục tiêu kps, kéo dài vài giây) xen kẽ khoảng nghỉ
+  const typist = { kps: 0, target: 0, until: 0, typing: false };
 
   // ------------------------------------------------------------------ trạng thái "PC"
   const pc = {
@@ -388,6 +394,48 @@ export function createSource(options) {
     emit({ type: MSG.VIZ, bands: vizBands.slice() });
   }
 
+  // ------------------------------------------------------------------ tốc độ gõ
+  function syncKeys() {
+    const want = keysSub && connected;
+    if (want && !keysTimer) {
+      const err = options.keys === 'noaccess' ? 'no-access' : options.keys === 'disabled' ? 'disabled' : null;
+      emit({ type: MSG.KEYS, available: !err, error: err, devices: err ? 0 : 1 });
+      if (!err) keysTimer = setInterval(stepKeys, 50); // như PC: bản tin mỗi 50 ms
+    }
+    if (!want && keysTimer) {
+      clearInterval(keysTimer);
+      keysTimer = 0;
+    }
+  }
+  function stepKeys() {
+    if (scenarioName === 'idle') return;
+    const nowMs = Date.now();
+    if (nowMs >= typist.until) {
+      typist.typing = !typist.typing || Math.random() < 0.25; // thỉnh thoảng hai đợt liền nhau
+      if (typist.typing) {
+        // đa số 3–6 phím/giây (36–72 WPM), đôi khi bứt lên 7–10 phím/giây
+        typist.target = Math.random() < 0.2 ? 7 + Math.random() * 3 : 2.5 + Math.random() * 3.5;
+        typist.until = nowMs + 2500 + Math.random() * 9000;
+      } else {
+        typist.target = 0;
+        typist.until = nowMs + (Math.random() < 0.2 ? 8000 + Math.random() * 10000 : 900 + Math.random() * 4000);
+      }
+    }
+    typist.kps += (typist.target - typist.kps) * 0.13;
+    // phân phối Poisson cho số phím trong 50 ms, có "ngập ngừng" ngắn giữa các từ
+    const lambda = typist.kps * 0.05 * (Math.random() < 0.12 ? 0.2 : 1.1);
+    let n = 0;
+    let p = Math.exp(-lambda);
+    let acc = p;
+    const u = Math.random();
+    while (u > acc && n < 6) {
+      n++;
+      p *= lambda / n;
+      acc += p;
+    }
+    if (n > 0) emit({ type: MSG.KEYS, n });
+  }
+
   function emit(msg) {
     if (connected && onMessage) onMessage(msg);
   }
@@ -477,6 +525,7 @@ export function createSource(options) {
     clearTimeout(retryTimer);
     connected = true;
     vizSub = false; // như server thật: kết nối mới chưa đăng ký sóng âm
+    keysSub = false;
     lastTick = Date.now();
     if (onStatus) onStatus(STATUS.ONLINE);
     sendSnapshot();
@@ -488,6 +537,7 @@ export function createSource(options) {
   function goOffline(ms, onBack) {
     connected = false;
     syncViz();
+    syncKeys();
     clearInterval(tickTimer);
     clearTimeout(offlineTimer);
     clearTimeout(retryTimer);
@@ -542,6 +592,10 @@ export function createSource(options) {
       case ACTION.VIZ_SUBSCRIBE:
         vizSub = !!v;
         syncViz();
+        return null;
+      case ACTION.KEYS_SUBSCRIBE:
+        keysSub = !!v;
+        syncKeys();
         return null;
       case ACTION.MEDIA_PLAY_PAUSE:
         if (!m.available) return 'no-media';
@@ -714,6 +768,7 @@ export function createSource(options) {
     disconnect() {
       connected = false;
       syncViz();
+      syncKeys();
       clearInterval(tickTimer);
       clearTimeout(offlineTimer);
       clearTimeout(retryTimer);

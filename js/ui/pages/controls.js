@@ -3,6 +3,7 @@
 //                + 4 ô nút nhỏ 2×2 (Mic · Âm thanh ra · Khóa máy · ô "+" để trống)
 //   phải (~40%): sóng âm (dữ liệu thật từ PC nếu có, không thì giả lập — xem visualizer.js)
 //                + ngay dưới: núm Âm lượng · Độ sáng
+//                + dưới cùng: tốc độ gõ phím trên PC (typing.js; PC chỉ gửi số lần nhấn)
 // Nút media: Prev / Play-Pause / Next + 2 nút phụ theo ngữ cảnh:
 //   nhạc có hỗ trợ (shuffle/loop ≠ null) → Trộn bài · Lặp lại (tắt → danh sách → 1 bài)
 //   video, hoặc trình phát không hỗ trợ → Tua lùi / tới 10 giây
@@ -17,6 +18,7 @@ import { createKnob } from '../components/knob.js';
 import { openSheet } from '../components/sheet.js';
 import { createVisualizer } from '../components/visualizer.js';
 import { openConfirm } from '../components/confirm.js';
+import { createTypingMeter } from '../components/typing.js';
 
 const TEMPLATE =
   '<div class="ctl">' +
@@ -53,6 +55,7 @@ const TEMPLATE =
   '<div data-ref="vol"></div>' +
   '<div data-ref="bri"></div>' +
   '</div>' +
+  '<section class="card ctl__type" data-ref="typing" aria-label="Typing speed"></section>' +
   // ---- 4 ô nút (cột trái, dưới ô media)
   '<div class="ctl__tiles">' +
   tile('mic', 'mic-off', 'Mic') +
@@ -77,22 +80,28 @@ export function mountControls(root, store) {
   const dispatch = store.dispatch;
   let active = false;
 
-  // ---------------------------------------------------------------- sóng âm
-  // PC chỉ thu âm khi có điện thoại đăng ký (trang này đang hiển thị); đăng ký lại sau mỗi lần kết nối.
+  // ---------------------------------------------------------------- sóng âm + tốc độ gõ
+  // PC chỉ thu âm / đọc bàn phím khi có điện thoại đăng ký (trang này đang hiển thị);
+  // đăng ký lại sau mỗi lần kết nối.
   const viz = createVisualizer(r.viz, { getFrame: store.viz });
-  let vizWanted = false;
-  let vizSent = null;
-  function syncVizSub() {
+  const typing = createTypingMeter(r.typing, { getKeys: store.keys, onKeys: store.onKeys });
+  let liveWanted = false;
+  let liveSent = null;
+  function syncLiveSubs() {
     const online = store.getState().conn.status === STATUS.ONLINE;
     if (!online) {
-      vizSent = null; // kết nối lại → PC đã quên đăng ký
+      liveSent = null; // kết nối lại → PC đã quên đăng ký
       return;
     }
-    if (vizSent === vizWanted) return;
-    vizSent = vizWanted;
-    dispatch(ACTION.VIZ_SUBSCRIBE, vizWanted);
+    if (liveSent === liveWanted) return;
+    liveSent = liveWanted;
+    dispatch(ACTION.VIZ_SUBSCRIBE, liveWanted);
+    dispatch(ACTION.KEYS_SUBSCRIBE, liveWanted).then((ack) => {
+      // server cũ chưa có tính năng này → báo trong ô thay vì chờ mãi
+      if (liveWanted) typing.setServerError(ack.ok ? null : ack.error || 'error');
+    });
   }
-  store.subscribe((s) => s.conn.status, syncVizSub);
+  store.subscribe((s) => s.conn.status, syncLiveSubs);
 
   // ---------------------------------------------------------------- media
   const playIcon = r.play.querySelector('.icon');
@@ -321,8 +330,9 @@ export function mountControls(root, store) {
     setActive(on) {
       active = on;
       viz.setActive(on);
-      vizWanted = on;
-      syncVizSub();
+      typing.setActive(on);
+      liveWanted = on;
+      syncLiveSubs();
       progressTicker.set(on && !!(media && media.available && media.state === 'playing'));
     },
   };
