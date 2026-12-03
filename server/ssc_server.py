@@ -63,6 +63,11 @@ def parse_args(argv=None):
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):  # log tiếng Việt không lỗi khi console / file không phải UTF-8 (Windows)
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     a = parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(name)-10s %(message)s", datefmt="%H:%M:%S")

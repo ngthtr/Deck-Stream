@@ -9,6 +9,7 @@ import array
 import asyncio
 import logging
 import threading
+import warnings
 
 from ..base import AudioCaptureBackend, CaptureStream
 from ._win import IS_WINDOWS, has_modules, warn_once
@@ -52,11 +53,12 @@ class _LoopbackStream(CaptureStream):
     # ------------------------------------------------------------ luồng thu
     def _run(self):
         try:
-            import ctypes
-
-            ctypes.windll.ole32.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED, cho luồng này
+            # KHÔNG tự CoInitializeEx ở đây: soundcard tự khởi tạo COM khi import và coi S_FALSE
+            # ("luồng đã khởi tạo") là lỗi → hỏng luồng thu, có thể làm crash cả tiến trình.
             import soundcard as sc
 
+            # mất vài mẫu khi máy bận → soundcard cảnh báo liên tục; sóng âm không cần liền mạch
+            warnings.filterwarnings("ignore", message="data discontinuity")
             spk = sc.default_speaker()
             mic = sc.get_microphone(id=str(spk.name), include_loopback=True)
             with mic.recorder(samplerate=self.rate, blocksize=BLOCK) as rec:

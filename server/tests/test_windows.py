@@ -116,6 +116,29 @@ class AudioTest(unittest.TestCase):
     def test_set_output_rejects_non_string(self):
         self.assertEqual(run(w_audio.WinAudio().set_output(5)), "unknown-output")
 
+    @unittest.skipUnless(ON_WINDOWS and w_audio.has_modules(*w_audio.MODULES), "cần Windows + comtypes/pycaw")
+    def test_read_leaves_no_com_pointer_in_cycles(self):
+        """Con trỏ COM nằm trong vòng tham chiếu bị GC của luồng khác Release() → crash cả server."""
+        import gc
+
+        def probe():
+            com = w_audio._Com()
+            com.read()
+            del com
+            gc.set_debug(gc.DEBUG_SAVEALL)
+            try:
+                gc.collect()
+                return [type(o).__name__ for o in gc.garbage if type(o).__name__.startswith("POINTER(")]
+            finally:
+                gc.garbage.clear()
+                gc.set_debug(0)
+
+        async def go():
+            return await w_audio.ComThread("test-coreaudio").call(probe)
+
+        gc.collect()
+        self.assertEqual(run(go()), [])
+
     def test_brightness_parsing(self):
         self.assertEqual(w_bright.parse_pct("73\r\n"), 73)
         self.assertEqual(w_bright.parse_pct("140"), 100)

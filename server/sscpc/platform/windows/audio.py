@@ -102,13 +102,13 @@ class _Com:
 
     @staticmethod
     def volume(dev):
-        from ctypes import POINTER, cast
-
         import comtypes
         from pycaw.pycaw import IAudioEndpointVolume
 
+        # QueryInterface thay cho ctypes.cast: cast tạo vòng tham chiếu → con trỏ COM bị GC của luồng KHÁC
+        # Release() → access violation (crash cả server, thấy rõ khi luồng sóng âm import thư viện).
         iface = dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
-        return cast(iface, POINTER(IAudioEndpointVolume))
+        return iface.QueryInterface(IAudioEndpointVolume)
 
     @staticmethod
     def friendly_name(dev):

@@ -228,7 +228,7 @@ class ServiceTest(unittest.TestCase):
         os.makedirs(cp)
         with open(os.path.join(cl, "a.jsonl"), "w") as f:
             f.write(claude_line(NOW - 60, "m1") + "\n")
-        with open(os.path.join(cp, "events.jsonl"), "w") as f:
+        with open(os.path.join(cp, "events.jsonl"), "w", encoding="utf-8") as f:
             f.write(copilot_line(NOW - 60, "u1", cost=3) + "\n" + copilot_line(NOW - 50, "u2", initiator="agent") + "\n")
             f.write('{"type":"user.message","data":{"content":"%s"}}\n' % SECRET)
             f.write(quota_line(NOW - 30, "q1") + "\n")

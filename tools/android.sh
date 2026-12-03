@@ -18,6 +18,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Git Bash (Windows): không tự đổi /data/local/tmp/... thành đường dẫn Windows khi gọi adb
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 PORT=${SSC_PORT:-8080}
 DIR=/data/local/tmp/ssc
