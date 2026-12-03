@@ -253,7 +253,18 @@
 }
 
 /* ==========================================================================
-   TRANG 3 — ĐỒNG HỒ & HẸN GIỜ
+   TRANG 3 — MỨC DÙNG AI (Claude Code · GitHub Copilot, mỗi bên một ô)
+   ========================================================================== */
+.ai {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: var(--gap);
+  gap: var(--gap);
+}
+
+/* ==========================================================================
+   TRANG 4 — ĐỒNG HỒ & HẸN GIỜ
    ========================================================================== */
 .clk {
   height: 100%;
@@ -327,15 +338,31 @@
 }
 
 /* ==========================================================================
-   TRANG 4 — LỊCH HỌP
+   TRANG 5 — THIẾT BỊ ANDROID
    ========================================================================== */
-.mt {
+.adb {
+  /* trái: danh sách thiết bị (cuộn bên trong nếu nhiều máy); phải: 9 nút lệnh + kết quả lệnh gần nhất */
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "list actions"
+    "list job";
   grid-gap: var(--gap);
   gap: var(--gap);
 }
+.adb__list { grid-area: list; }
+.adb__actions {
+  grid-area: actions;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-gap: var(--gap);
+  gap: var(--gap);
+  min-height: 0;
+}
+.adb__job { grid-area: job; }
 
 /* ==========================================================================
    XOAY DỌC — mỗi trang một cột, cuộn dọc BÊN TRONG trang
@@ -358,6 +385,11 @@
     grid-auto-rows: minmax(clamp(150px, calc(var(--vh) * 22), 260px), auto);
   }
 
+  .ai {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .ctl {
     height: auto;
     grid-template-columns: minmax(0, 1fr);
@@ -377,12 +409,6 @@
     grid-template-rows: none;
     grid-auto-rows: clamp(56px, calc(var(--vh) * 8), 80px);
   }
-
-  .mt {
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mt__now { min-height: clamp(260px, calc(var(--vh) * 40), 420px); }
 
   .clk,
   .clk.is-clock-only {
@@ -408,5 +434,20 @@
   }
   .clk__cal .cal {
     height: clamp(220px, 64vw, 320px);
+  }
+
+  .adb {
+    height: auto;
+    min-height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "list" "actions" "job";
+  }
+  .adb__list {
+    height: clamp(220px, calc(var(--vh) * 42), 520px);
+  }
+  .adb__actions {
+    grid-template-rows: none;
+    grid-auto-rows: clamp(64px, calc(var(--vh) * 9), 96px);
   }
 }

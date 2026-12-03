@@ -1,5 +1,6 @@
 // controls.js — TRANG 2, hai cột:
-//   trái (~60%): ô media (ảnh bìa · tên bài / nghệ sĩ / nguồn · thanh tiến trình · nút nhỏ ngay dưới)
+//   trái (~60%): ô media (ảnh bìa · tên bài / nghệ sĩ / nguồn · thanh tiến trình · nút nhỏ ngay dưới
+//                · 1 dòng lời bài hát nếu PC tìm được lời có mốc thời gian, không thì ẩn)
 //                + 4 ô nút nhỏ 2×2 (Mic · Âm thanh ra · Khóa máy · ô "+" để trống)
 //   phải (~40%): sóng âm (dữ liệu thật từ PC nếu có, không thì giả lập — xem visualizer.js)
 //                + ngay dưới: núm Âm lượng · Độ sáng
@@ -47,6 +48,7 @@ const TEMPLATE =
   '<button class="btn-round media__skip" type="button" data-ref="fwd" aria-label="Forward ' + SEEK_STEP_SEC + ' seconds">' + icon('fwd-10') + '</button>' +
   '<button class="btn-round media__mode" type="button" data-ref="loop" aria-label="Repeat: off">' + icon('repeat') + '</button>' +
   '</div>' +
+  '<div class="media__lyric" data-ref="lyric" aria-hidden="true"></div>' +
   '</div>' +
   '</section>' +
   // ---- sóng âm + núm xoay (cột phải)
@@ -180,8 +182,54 @@ export function mountControls(root, store) {
     const f = d > 0 ? pos / d : 0;
     r.progress.style.transform = 'scaleX(' + clamp(f, 0, 1).toFixed(4) + ')';
     setText(r.time, fmtDuration(pos) + ' / ' + fmtDuration(d));
+    if (scrub) renderLyric(); // kéo thanh tua: lời chạy theo
   }
   const progressTicker = createTicker(renderProgress, 500);
+
+  // ---------------------------------------------------------------- lời bài hát (1 dòng)
+  // Chỉ hiện khi lời thuộc đúng bài đang phát (cùng tên bài + nguồn) và có mốc thời gian.
+  let lyricLines = null; // [[giây, câu], ...] của bài hiện tại, hoặc null
+  let lyricIdx = -2;
+  function findLine(lines, pos) {
+    // câu cuối cùng có mốc ≤ vị trí (tìm nhị phân); -1 = chưa tới câu đầu
+    let lo = 0;
+    let hi = lines.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (lines[mid][0] <= pos) {
+        ans = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return ans;
+  }
+  function renderLyric() {
+    if (!lyricLines || !media || !media.available) return;
+    const d = media.durationSec || 0;
+    const pos = scrub ? scrub.f * d : mediaPosition(media);
+    const i = findLine(lyricLines, pos + CONFIG.lyricLeadSec);
+    if (i === lyricIdx) return;
+    lyricIdx = i;
+    const text = i >= 0 ? String(lyricLines[i][1] || '') : '';
+    setText(r.lyric, text || '♪'); // nhạc dạo / chưa tới câu đầu
+    toggleClass(r.lyric, 'is-gap', !text);
+  }
+  const lyricTicker = createTicker(renderLyric, 200);
+  function syncLyric() {
+    const L = store.getState().lyrics;
+    const ok = !!(media && media.available && L && L.lines.length &&
+      L.title === media.title && (L.source == null || L.source === media.source));
+    const lines = ok ? L.lines : null;
+    if (lines !== lyricLines) {
+      lyricLines = lines;
+      lyricIdx = -2;
+    }
+    toggleClass(r.media, 'has-lyric', ok);
+    if (ok) renderLyric();
+    lyricTicker.set(ok && active && media.state === 'playing');
+  }
+  store.subscribe((s) => s.lyrics, syncLyric, { immediate: false });
 
   store.subscribe((s) => s.media, (m) => {
     media = m;
@@ -203,6 +251,7 @@ export function mountControls(root, store) {
       r.loop.setAttribute('aria-label', 'Repeat: ' + (loop === 'track' ? 'one' : loop === 'playlist' ? 'all' : 'off'));
     }
     viz.setPlaying(ok && m.state === 'playing');
+    syncLyric();
     if (!ok) {
       progressTicker.stop();
       return;
@@ -334,6 +383,7 @@ export function mountControls(root, store) {
       liveWanted = on;
       syncLiveSubs();
       progressTicker.set(on && !!(media && media.available && media.state === 'playing'));
+      syncLyric();
     },
   };
 }

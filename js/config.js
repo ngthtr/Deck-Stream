@@ -15,6 +15,9 @@ export const CONFIG = Object.freeze({
    *  hạ lại ≤ mức này. null = tắt tính năng. */
   volumeConfirmAbove: 20,
 
+  /** Lời bài hát: hiện câu sớm hơn mốc thời gian bấy nhiêu giây (bù độ trễ đọc + nội suy vị trí) */
+  lyricLeadSec: 0.25,
+
   /** Thanh trượt: gửi tối đa 1 lệnh / 80ms trong khi kéo */
   sliderThrottleMs: 80,
 
@@ -81,17 +84,6 @@ export const CONFIG = Object.freeze({
     extraDaysOff: Object.freeze([]),
   }),
 
-  /** Lịch họp (trang Meetings) */
-  meetings: Object.freeze({
-    /** Nhắc trước giờ họp bao nhiêu phút (0 = lúc bắt đầu). Bỏ qua họp đã huỷ / đã từ chối / cả ngày. */
-    remindMin: Object.freeze([5, 0]),
-    /** Thông báo tự ẩn sau giờ bắt đầu bấy nhiêu phút (nếu chưa chạm để tắt) */
-    alertHoldMin: 3,
-  }),
-
-  /** Nút Nguồn: giữ bao lâu mới mở menu */
-  holdMs: 1500,
-
   /** Hẹn giờ */
   /** Chip khi chưa chạy (phút); số phút khác: kéo quanh vòng (1–60) */
   timerPresetsMin: Object.freeze([15, 30, 60]),
@@ -117,7 +109,30 @@ export const CONFIG = Object.freeze({
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',
     clockOnly: 'ssc.clockOnly',
-    birthdays: 'ssc.birthdays',
-    meetingAlerts: 'ssc.meetingAlerts', // các lần nhắc họp đã hiện (để tải lại trang không nhắc lại) // sinh nhật thêm trên lịch (chỉ lưu trên điện thoại)
+    birthdays: 'ssc.birthdays', // sinh nhật thêm trên lịch (chỉ lưu trên điện thoại)
+    adbSelected: 'ssc.adb.selected', // serial các thiết bị Android đang chọn
+    adbCommands: 'ssc.adb.commands', // lệnh adb shell gần đây
+    adbWifi: 'ssc.adb.wifi', // Wi-Fi điền lần trước { ssid, password, security }
+    adbUrl: 'ssc.adb.url',
+    adbConnect: 'ssc.adb.connect', // ip:port lần trước
+  }),
+
+  /** Trang Thiết bị Android (adb trên PC) */
+  adb: Object.freeze({
+    /** Wi-Fi điền sẵn trong hộp "Kết nối Wi-Fi" (lần sau dùng giá trị người dùng nhập gần nhất) */
+    wifiDefault: Object.freeze({ ssid: 'Datalogic-RD01', password: 'Mc2Sol25!!', security: 'wpa2' }),
+    /** lệnh mẫu trong hộp "Chạy lệnh" */
+    presets: Object.freeze([
+      'getprop ro.build.display.id',
+      'dumpsys battery | grep level',
+      'logcat -c',
+      'pm list packages -3',
+      'settings put system screen_off_timeout 1800000',
+      'cmd wifi status | head -4',
+      'df -h /data',
+      'uptime',
+    ]),
+    recentKept: 8,
+    jobsKept: 10,
   }),
 });

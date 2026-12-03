@@ -21,7 +21,7 @@
 <body>
 <h1>Size matrix (CSS px) — each frame is a real viewport, scaled down for viewing</h1>
 <div class="bar">
-  Page: <a href="?page=0">Overview</a><a href="?page=1">Controls</a><a href="?page=2">Clock</a><a href="?page=3">Meetings</a>
+  Page: <a href="?page=0">Overview</a><a href="?page=1">Controls</a><a href="?page=2">AI</a><a href="?page=3">Clock</a><a href="?page=4">Devices</a>
   · Add app params via <code>&amp;app=scenario%3Dhot</code>
   · <button id="rerun">Re-run checks</button>
   · <b id="sum">running…</b>
@@ -80,7 +80,7 @@
     var out = [];
     var portrait = fr.h > fr.w;
     var pages = doc.querySelectorAll('.page');
-    var names = ['overview', 'controls', 'clock', 'meetings'];
+    var names = ['overview', 'controls', 'ai', 'clock', 'devices'];
     function desc(el) {
       var s = el.tagName.toLowerCase();
       if (el.getAttribute('data-ref')) s += '[' + el.getAttribute('data-ref') + ']';
@@ -104,8 +104,6 @@
         if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
         // the slider fill is moved with transform and clipped by the card — by design
         if (el.closest('.vslider__level')) continue;
-        // inside an intentional vertical scroll area (meetings agenda): rows below the fold are fine
-        if (el.closest('.mt__list') && el !== el.closest('.mt__list')) continue;
         // outside the page (horizontally)
         if (r.left < pr.left - 1 || r.right > pr.right + 1)
           out.push('ERROR ' + names[p] + ': ' + desc(el) + ' overflows the page horizontally');
@@ -138,7 +136,7 @@
       }
     }
     // sibling control blocks must not overlap (e.g. timer ring over the chips)
-    var groups = doc.querySelectorAll('.timer__body, .timer, .ctl__grid, .ov__metrics, .media, .clk, .ov, .ctl');
+    var groups = doc.querySelectorAll('.timer__body, .timer, .ctl__grid, .ov__metrics, .media, .clk, .ov, .ctl, .adb, .adb__actions');
     for (var g = 0; g < groups.length; g++) {
       var kids = Array.prototype.filter.call(groups[g].children, function (k) {
         var b = k.getBoundingClientRect();

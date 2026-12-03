@@ -26,8 +26,6 @@ import { getBirthdays, onBirthdaysChange, saveBirthday, deleteBirthday } from '.
 const ON_DONE = [
   { value: 'bell', label: 'Bell', icon: 'bell' },
   { value: 'stopMedia', label: 'Stop media', icon: 'stop' },
-  { value: 'sleep', label: 'Sleep PC', icon: 'moon', warn: true },
-  { value: 'shutdown', label: 'Shut down', icon: 'power', warn: true },
 ];
 const onDoneInfo = (v) => ON_DONE.filter((o) => o.value === v)[0] || ON_DONE[0];
 
@@ -332,7 +330,7 @@ export function mountClock(root, store) {
   function sheetItems() {
     const od = timer ? timer.onDone : 'bell';
     const items = [{ header: 'When time is up' }];
-    ON_DONE.forEach((o) => items.push({ id: 'done:' + o.value, label: o.label, icon: o.icon, warn: o.warn, checked: od === o.value }));
+    ON_DONE.forEach((o) => items.push({ id: 'done:' + o.value, label: o.label, icon: o.icon, checked: od === o.value }));
     items.push(
       { header: 'Mode' },
       { id: 'mode:timer', label: 'Timer', icon: 'timer', checked: mode === 'timer' },
@@ -493,7 +491,6 @@ export function mountClock(root, store) {
     const od = onDoneInfo(t ? t.onDone : 'bell');
     setText(rc.subText, st === 'done' ? "Time's up" : od.label);
     setIcon(subIcon, st === 'done' ? 'bell' : od.icon);
-    toggleClass(rc.sub, 'is-warn', st !== 'done' && !!od.warn);
 
     // hết giờ với "Chuông": rung nhẹ (linh vật tự chuyển timerDone)
     if (t && st === 'done' && prev && prev.state === 'running' && t.onDone === 'bell') {

@@ -4,8 +4,7 @@
 //   ?scenario=normal|idle|video|hot|offline|timerDone   (chỉ cho mock)
 //   ?fail=0.3                                         (mock: tỉ lệ ack lỗi, để thử hoàn tác)
 //   ?viz=1                                            (mock: gửi khung sóng âm như PC thật)
-//   ?meetings=ok|signin|disabled|error|empty          (mock: trạng thái trang Meetings)
-//   ?keys=noaccess|disabled                           (mock: PC không đọc được bàn phím)
+//   ?keys=noaccess                                    (mock: PC không có quyền đọc bàn phím)
 //   ?debug=1                                          (bảng debug + log command)
 //
 // Đây là NƠI DUY NHẤT biết đến các DataSource. Thêm nguồn mới: thêm 1 dòng vào SOURCES.
@@ -17,9 +16,9 @@ import { createPager } from './ui/pager.js';
 import { mountShell, setShellPage } from './ui/shell.js';
 import { mountOverview } from './ui/pages/overview.js';
 import { mountControls } from './ui/pages/controls.js';
+import { mountAi } from './ui/pages/ai.js';
 import { mountClock } from './ui/pages/clock.js';
-import { mountMeetings } from './ui/pages/meetings.js';
-import { mountMeetingAlerts } from './ui/meeting-alerts.js';
+import { mountDevices } from './ui/pages/devices.js';
 import { mountDim } from './ui/dim.js';
 import { setupWakeLock, setupBurnInShift, setupVisibilityClass, setupViewportUnits } from './ui/device.js';
 
@@ -31,7 +30,6 @@ const SOURCES = {
         scenario: p.get('scenario') || 'normal',
         failRate: Number(p.get('fail')) || 0,
         vizFrames: p.get('viz') === '1',
-        meetings: p.get('meetings') || 'ok',
         keys: p.get('keys') || null,
       })
     ),
@@ -56,12 +54,11 @@ function boot() {
   // ---------------------------------------------------------------- UI
   const app = document.getElementById('app');
   const pageEls = Array.prototype.slice.call(document.querySelectorAll('.page'));
-  const mounts = { overview: mountOverview, controls: mountControls, clock: mountClock, meetings: mountMeetings };
+  const mounts = { overview: mountOverview, controls: mountControls, ai: mountAi, clock: mountClock, devices: mountDevices };
   const pages = pageEls.map((el) => mounts[el.getAttribute('data-page')](el, store));
 
   mountShell(app, store);
   mountDim(document.getElementById('dim'), store);
-  mountMeetingAlerts(app, store);
   setupVisibilityClass();
 
   // Trang chỉ "hoạt động" (chạy ticker / hoạt cảnh) khi đang nằm trong màn hình

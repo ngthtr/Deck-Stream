@@ -7,12 +7,17 @@
 //  • scenario: normal | idle | video | hot | offline | timerDone
 //  • sóng âm: luôn nhận lệnh viz.subscribe; chỉ phát khung "viz" khi options.vizFrames (?viz=1),
 //    mặc định im lặng như PC không thu được âm → giao diện tự dùng sóng giả lập của nó
+//  • lời bài hát: message "lyrics" khi đổi bài (lời TỰ VIẾT cho 2 bài mẫu, bài khác không có lời)
 //  • tốc độ gõ: khi có keys.subscribe, giả lập người gõ theo từng đợt (nhanh/chậm, có lúc nghỉ);
-//    scenario idle → không gõ; options.keys = 'noaccess' | 'disabled' → báo PC không đọc được bàn phím
+//    scenario idle → không gõ; options.keys = 'noaccess' → báo PC không có quyền đọc bàn phím
+//  • thiết bị Android (adb): xem mock-android.js
+//  • mức dùng AI (Claude Code / Copilot): xem mock-ai.js
 //
 // Cùng giao diện với websocket.js: createSource(options) → { connect, send, disconnect }.
 
 import { MSG, STATUS, ACTION, PROTOCOL_VERSION, makeAck, TIMER_ON_DONE, LOOP_MODES } from '../protocol.js';
+import { createMockAndroid } from './mock-android.js';
+import { createMockAi } from './mock-ai.js';
 
 const PLAYLISTS = {
   Spotify: {
@@ -33,6 +38,45 @@ const PLAYLISTS = {
   },
 };
 const SOURCES = Object.keys(PLAYLISTS);
+
+/** Lời giả (tự viết, KHÔNG phải lời bài hát thật) để thử dòng lời dưới nút nhạc. Bài khác: không có lời. */
+const LYRIC_TEXT = {
+  'Better Days': [
+    'Paper boats are sailing down the gutter',
+    'Every window hums a different song',
+    'Morning comes and finds us on the rooftop',
+    'Counting all the ways we got it wrong',
+    'Hold the light a little longer',
+    'Let the old days drift away',
+    'We were made of something stronger',
+    'Better days are on their way',
+  ],
+  'City Lights at Midnight': [
+    'Neon rivers running through the avenue',
+    'Taxis whisper secrets to the rain',
+    'I keep your number written on my sleeve',
+    'Every corner calls me back again',
+    'City lights, carry me home',
+    'Midnight hearts are never alone',
+  ],
+};
+
+/** → [[giây, câu], ...]: một câu mỗi ~4 giây, cứ 10 câu có một khoảng nhạc dạo (câu rỗng) */
+function fakeLyrics(t) {
+  const words = t && LYRIC_TEXT[t.title];
+  if (!words) return [];
+  const out = [];
+  let i = 0;
+  for (let sec = 12; sec < t.durationSec - 8; sec += 4.2) {
+    if (i && i % 10 === 0) {
+      out.push([Math.round(sec * 100) / 100, '']);
+      sec += 8;
+    }
+    out.push([Math.round(sec * 100) / 100, words[i % words.length]]);
+    i++;
+  }
+  return out;
+}
 
 /** Trộn bài / lặp lại theo nguồn. Trình duyệt (Chrome) không hỗ trợ qua MPRIS → null, giống PC thật. */
 function makeModes() {
@@ -56,8 +100,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const round1 = (v) => Math.round(v * 10) / 10;
 
 /**
- * @param {{scenario?: string, failRate?: number, host?: string, vizFrames?: boolean, keys?: 'noaccess'|'disabled',
- *           meetings?: 'ok'|'signin'|'disabled'|'error'|'empty'}} [options]
+ * @param {{scenario?: string, failRate?: number, host?: string, vizFrames?: boolean, keys?: 'noaccess'}} [options]
  * @returns {import('../protocol.js').DataSource}
  */
 export function createSource(options) {
@@ -128,6 +171,8 @@ export function createSource(options) {
     },
   };
   pc.temp = tempTarget();
+  const android = createMockAndroid((msg) => emit(msg), { rnd });
+  const ai = createMockAi((msg) => emit(msg), { rnd, idle: scenarioName === 'idle' });
 
   if (scenarioName === 'timerDone') {
     // đếm ngược 3 giây cuối để thấy chuyển trạng thái → done (chuông)
@@ -321,13 +366,6 @@ export function createSource(options) {
         pc.audio.volume = pc.audio.baseVolume;
         ch.media = ch.audio = true;
         setTimeout(() => resetTimer(true), 4000);
-      } else if (t.onDone === 'sleep' || t.onDone === 'shutdown') {
-        setTimeout(() => {
-          resetTimer(false);
-          pc.audio.volume = pc.audio.baseVolume;
-          if (pc.media.available) pc.media.state = 'paused';
-          powerCycle(t.onDone === 'sleep' ? 8000 : 15000, t.onDone === 'shutdown');
-        }, 800);
       }
     }
     return ch;
@@ -362,7 +400,6 @@ export function createSource(options) {
     if (tch.audio || tickCount % 10 === 0) emit(audioMsg());
     if (tch.timer || (pc.timer.state === 'running' && tickCount % 5 === 0)) emit(timerMsg());
     if (tickCount % 900 === 0) emit(weatherMsg());
-    if (tickCount % 1800 === 0) emit(meetingsMsg());
   }
 
   // ------------------------------------------------------------------ sóng âm (?viz=1)
@@ -398,7 +435,7 @@ export function createSource(options) {
   function syncKeys() {
     const want = keysSub && connected;
     if (want && !keysTimer) {
-      const err = options.keys === 'noaccess' ? 'no-access' : options.keys === 'disabled' ? 'disabled' : null;
+      const err = options.keys === 'noaccess' ? 'no-access' : null;
       emit({ type: MSG.KEYS, available: !err, error: err, devices: err ? 0 : 1 });
       if (!err) keysTimer = setInterval(stepKeys, 50); // như PC: bản tin mỗi 50 ms
     }
@@ -437,7 +474,24 @@ export function createSource(options) {
   }
 
   function emit(msg) {
-    if (connected && onMessage) onMessage(msg);
+    if (!connected || !onMessage) return;
+    onMessage(msg);
+    if (msg.type === MSG.MEDIA) syncLyrics(msg);
+  }
+
+  // Lời bài hát: như server — bài đổi → "lyrics" rỗng ngay, có kết quả tra cứu sau ~0.4 giây
+  let lyricsKey = null;
+  function syncLyrics(m) {
+    const key = m.available ? m.source + '\n' + m.title : null;
+    if (key === lyricsKey) return;
+    lyricsKey = key;
+    const head = { type: MSG.LYRICS, title: m.available ? m.title : null, source: m.available ? m.source : null };
+    onMessage(Object.assign({ lines: [] }, head));
+    const lines = m.available ? fakeLyrics(track()) : [];
+    if (!lines.length) return;
+    setTimeout(() => {
+      if (connected && onMessage && lyricsKey === key) onMessage(Object.assign({ lines }, head));
+    }, 400);
   }
 
   /** Thời tiết giả: nhiệt độ theo giờ trong ngày, trời đổi mỗi giờ (như server lấy Open-Meteo 15 phút/lần) */
@@ -467,58 +521,14 @@ export function createSource(options) {
     };
   }
 
-  // ------------------------------------------------------------------ lịch họp (giả Microsoft Graph)
-  const meetMode = options.meetings || 'ok';
-  const meetBase = Math.floor(Date.now() / 60000) * 60; // phút hiện tại lúc "PC" khởi động
-  function meetingList() {
-    const t0 = new Date();
-    const tomorrow9 = Math.floor(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 1, 9).getTime() / 1000);
-    const day2 = Math.floor(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 2).getTime() / 1000);
-    const ev = (id, subject, startMin, durMin, extra) => Object.assign({
-      id, subject, start: meetBase + startMin * 60, end: meetBase + (startMin + durMin) * 60, allDay: false,
-      organizer: 'Linh Nguyen', location: 'Microsoft Teams Meeting', online: true, showAs: 'busy',
-      response: 'accepted', cancelled: false,
-    }, extra || {});
-    const abs = (id, subject, start, durMin, extra) =>
-      Object.assign(ev(id, subject, 0, durMin, extra), { start, end: start + durMin * 60 });
-    return [
-      ev('m1', 'Daily standup', -120, 15, { response: 'organizer', organizer: 'You' }),
-      ev('m2', 'Design review: sub screen v2', -10, 30),
-      ev('m3', 'Sync with QA', 6, 30, { organizer: 'Minh Tran' }),
-      ev('m4', 'Release readiness check', 180, 45, { response: 'tentativelyAccepted', organizer: 'Hoa Pham' }),
-      ev('m5', 'Vendor call', 240, 30, { cancelled: true }),
-      abs('m6', '1:1 with manager', tomorrow9, 30, { location: 'Room 4.02', online: false }),
-      abs('m7', 'Architecture sync', tomorrow9 + 5 * 3600, 60, { response: 'notResponded' }),
-      abs('m8', 'Company offsite', day2, 24 * 60, { allDay: true, online: false, location: 'Da Nang' }),
-      abs('m9', 'Budget planning', day2 + 10 * 3600, 60, { response: 'declined' }),
-    ];
-  }
-  let meetSignInAt = Math.floor(Date.now() / 1000);
-  function meetingsMsg() {
-    const now = Math.floor(Date.now() / 1000);
-    const base = { type: MSG.MEETINGS, status: 'ok', signIn: null, error: null, updatedAt: now,
-      nextSyncAt: now + 1800, items: [] };
-    if (meetMode === 'disabled') return Object.assign(base, { status: 'disabled', updatedAt: null, nextSyncAt: null });
-    if (meetMode === 'signin') {
-      return Object.assign(base, { status: 'signin', updatedAt: null, nextSyncAt: null,
-        signIn: { code: 'K7QF-2XBM', url: 'https://microsoft.com/devicelogin', expiresAt: meetSignInAt + 900 } });
-    }
-    if (meetMode === 'empty') return base;
-    if (meetMode === 'error') {
-      return Object.assign(base, { status: 'error', error: 'Graph: network unreachable', updatedAt: now - 3600,
-        nextSyncAt: now + 300, items: meetingList() });
-    }
-    return Object.assign(base, { items: meetingList() });
-  }
-
   function sendSnapshot() {
+    lyricsKey = null;
     emit({ type: MSG.HELLO, host: pc.host, protocol: PROTOCOL_VERSION });
     emit(statsMsg());
     emit(mediaMsg());
     emit(audioMsg());
     emit(timerMsg());
     emit(weatherMsg());
-    emit(meetingsMsg());
   }
 
   function goOnline() {
@@ -526,6 +536,8 @@ export function createSource(options) {
     connected = true;
     vizSub = false; // như server thật: kết nối mới chưa đăng ký sóng âm
     keysSub = false;
+    android.reset();
+    ai.reset();
     lastTick = Date.now();
     if (onStatus) onStatus(STATUS.ONLINE);
     sendSnapshot();
@@ -536,6 +548,8 @@ export function createSource(options) {
   /** Mất kết nối trong `ms` (Infinity = mãi mãi), có mô phỏng các lần thử kết nối lại. */
   function goOffline(ms, onBack) {
     connected = false;
+    android.reset();
+    ai.reset();
     syncViz();
     syncKeys();
     clearInterval(tickTimer);
@@ -561,17 +575,6 @@ export function createSource(options) {
     retryTimer = setTimeout(retry, delays[attempt++]);
   }
 
-  /** PC ngủ / khởi động lại / tắt máy rồi bật lại */
-  function powerCycle(ms, reboot) {
-    goOffline(ms, () => {
-      if (reboot) {
-        pc.bootAt = Date.now() - 20000;
-        pc.media = { available: false, source: null, index: 0, state: 'stopped', positionSec: 0 };
-        pc.cpu.x = 35;
-      }
-    });
-  }
-
   // ------------------------------------------------------------------ xử lý command
   /** @returns {string|null} lỗi, null nếu OK */
   function handle(cmd) {
@@ -580,19 +583,18 @@ export function createSource(options) {
     const t = pc.timer;
     const v = cmd.value;
     switch (cmd.action) {
-      case ACTION.MEETINGS_REFRESH:
-        if (meetMode === 'disabled') return 'not-configured';
-        emit(meetingsMsg());
-        return null;
-      case ACTION.MEETINGS_SIGN_IN:
-        if (meetMode === 'disabled') return 'not-configured';
-        meetSignInAt = Math.floor(Date.now() / 1000);
-        emit(meetingsMsg());
-        return null;
       case ACTION.VIZ_SUBSCRIBE:
         vizSub = !!v;
         syncViz();
         return null;
+      case ACTION.AI_SUBSCRIBE:
+        ai.subscribe(v);
+        return null;
+      case ACTION.ANDROID_SUBSCRIBE:
+        android.subscribe(v);
+        return null;
+      case ACTION.ANDROID_RUN:
+        return android.run(cmd.id, v);
       case ACTION.KEYS_SUBSCRIBE:
         keysSub = !!v;
         syncKeys();
@@ -669,11 +671,6 @@ export function createSource(options) {
       case ACTION.SYSTEM_SCREENSHOT:
       case ACTION.SYSTEM_FULLSCREEN:
       case ACTION.SYSTEM_LOCK:
-        return null;
-      case ACTION.SYSTEM_POWER:
-        if (v !== 'sleep' && v !== 'restart' && v !== 'shutdown') return 'bad-value';
-        // ack trước, rồi "PC" mới đi ngủ / tắt
-        setTimeout(() => powerCycle(v === 'sleep' ? 8000 : v === 'restart' ? 10000 : 20000, v !== 'sleep'), 400);
         return null;
       case ACTION.APP_LAUNCH:
         return v === 'browser' ? null : 'unknown-app';
@@ -767,6 +764,8 @@ export function createSource(options) {
 
     disconnect() {
       connected = false;
+      android.reset();
+    ai.reset();
       syncViz();
       syncKeys();
       clearInterval(tickTimer);

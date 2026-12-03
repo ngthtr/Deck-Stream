@@ -2,13 +2,13 @@
 # android.sh — run & test the app DIRECTLY on an Android device over adb (USB or wireless).
 # The web server runs ON THE DEVICE ITSELF (toybox nc + tools/android/httpd.sh);
 # Chrome on the device opens its own http://127.0.0.1:8080 (secure context → Wake Lock works).
-# The computer opens NO ports (no http.server, no adb reverse/forward).
+# Serving the UI needs NO port on the computer (no http.server); only `pc` needs adb reverse (made by ssc_server.py --adb).
 #
 #   tools/android.sh deploy [query]  # push + start + open Chrome (e.g. deploy "?debug=1")
 #   tools/android.sh push            # push files again after editing (then reload on the device)
 #   tools/android.sh start | stop | status
 #   tools/android.sh open [query]    # open/reload the page in Chrome on the device
-#   tools/android.sh pc [query]      # open the page connected to the PC server (server/ssc_server.py --adb)
+#   tools/android.sh pc [query]      # start (if needed) + open the page connected to the PC server (ssc_server.py --adb)
 #   tools/android.sh shot [file.png] # save a screenshot of the device to the computer
 #
 # Commands/acks: open the page with ?debug=1 → tap DEBUG (log shows right on the device).
@@ -87,7 +87,7 @@ case "${1:-}" in
   stop) cmd_stop ;;
   status) cmd_status ;;
   open) cmd_open "${2:-}" ;;
-  pc) q=${2:-}; cmd_open "?source=ws&url=ws://127.0.0.1:${SSC_WS_PORT:-8765}${q:+&${q#\?}}" ;;
+  pc) cmd_start; q=${2:-}; cmd_open "?source=ws&url=ws://127.0.0.1:${SSC_WS_PORT:-8765}${q:+&${q#\?}}" ;;
   shot) cmd_shot "${2:-}" ;;
   *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

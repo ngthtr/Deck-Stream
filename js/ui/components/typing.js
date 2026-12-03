@@ -187,8 +187,8 @@ export function createTypingMeter(el, opts) {
       shown = -1;
       setText(wpmEl, '—');
       setText(subEl, serverErr ? 'Update the PC server'
-        : k.error === 'disabled' ? 'Off on the PC (--no-keys)'
-          : k.error === 'no-keyboard' ? 'No keyboard found' : 'No keyboard access on PC');
+        : k.error === 'no-keyboard' ? 'No keyboard found'
+          : k.error === 'unsupported' ? 'Not supported on this PC' : 'No keyboard access on PC');
       toggleClass(el, 'is-off', true);
       return;
     }

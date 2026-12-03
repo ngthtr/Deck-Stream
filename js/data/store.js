@@ -10,7 +10,7 @@ import { MSG, STATUS, ACTION, makeCommand } from './protocol.js';
 import { now, timerRemaining, mediaPosition } from './selectors.js';
 import { CONFIG } from '../config.js';
 
-const BRANCHES = ['stats', 'media', 'audio', 'timer', 'weather', 'meetings'];
+const BRANCHES = ['stats', 'media', 'audio', 'timer', 'weather'];
 
 export function initialState() {
   return {
@@ -20,7 +20,14 @@ export function initialState() {
     audio: null,
     timer: null,
     weather: null,
-    meetings: null,
+    /** lời bài hát của bài đang phát: { title, source, lines: [[giây, câu], ...] } | null */
+    lyrics: null,
+    /** thiết bị Android nối với PC (chỉ có khi trang Thiết bị đã đăng ký): AndroidMsg không có type | null */
+    android: null,
+    /** các lệnh đồng loạt gần đây (mới nhất trước, tối đa CONFIG.adb.jobsKept): AndroidJobMsg[] */
+    androidJobs: [],
+    /** mức dùng AI trên PC (chỉ có khi trang AI đã đăng ký): AiUsageMsg không có type | null */
+    ai: null,
     history: { cpu: [], down: [], gpu: [] },
     local: { mascotOverride: null },
   };
@@ -84,17 +91,17 @@ export function createStore(opts) {
   const debug = !!(opts && opts.debug);
   let state = initialState();
   /** bản sao gần nhất PC gửi về, theo nhánh */
-  const server = { stats: null, media: null, audio: null, timer: null, weather: null, meetings: null };
+  const server = { stats: null, media: null, audio: null, timer: null, weather: null };
   /** số thứ tự bản tin theo nhánh (để biết PC đã gửi trạng thái mới sau khi ra lệnh chưa) */
-  const seq = { stats: 0, media: 0, audio: 0, timer: 0, weather: 0, meetings: 0 };
+  const seq = { stats: 0, media: 0, audio: 0, timer: 0, weather: 0 };
   /** pending[branch][field] = { value, id } */
-  const pending = { stats: {}, media: {}, audio: {}, timer: {}, weather: {}, meetings: {} };
+  const pending = { stats: {}, media: {}, audio: {}, timer: {}, weather: {} };
   const subs = [];
   let source = null;
   /** sóng âm: ~25 bản tin/giây → KHÔNG đi qua commit/subscribe; UI đọc bằng store.viz() trong vòng vẽ */
   let vizFrame = null;
   /** tốc độ gõ: tổng số lần nhấn đã nhận (cộng dồn) + lúc nhận gần nhất; cũng không qua commit.
-   *  available: null = PC chưa báo, true / false (error: "no-access" | "no-keyboard" | "disabled") */
+   *  available: null = PC chưa báo, true / false (error: "no-access" | "no-keyboard" | "unsupported") */
   const keyState = { total: 0, at: 0, available: null, error: null };
   const keyListeners = [];
   let scheduled = 0;
@@ -207,11 +214,32 @@ export function createStore(opts) {
       case MSG.AUDIO:
       case MSG.TIMER:
       case MSG.WEATHER:
-      case MSG.MEETINGS:
         server[msg.type] = stripType(msg);
         seq[msg.type]++;
         rebuild(msg.type);
         break;
+      case MSG.LYRICS:
+        commit({
+          lyrics: {
+            title: msg.title == null ? null : String(msg.title),
+            source: msg.source == null ? null : String(msg.source),
+            lines: Array.isArray(msg.lines) ? msg.lines : [],
+          },
+        });
+        break;
+      case MSG.AI_USAGE:
+        commit({ ai: stripType(msg) });
+        break;
+      case MSG.ANDROID:
+        commit({ android: stripType(msg) });
+        break;
+      case MSG.ANDROID_JOB: {
+        if (!msg.id || !Array.isArray(msg.results)) break;
+        const job = stripType(msg);
+        const rest = state.androidJobs.filter((j) => j.id !== job.id);
+        commit({ androidJobs: [job].concat(rest).slice(0, CONFIG.adb.jobsKept) });
+        break;
+      }
       case MSG.VIZ:
         if (Array.isArray(msg.bands)) vizFrame = { bands: msg.bands, at: now() };
         break;
