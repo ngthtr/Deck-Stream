@@ -1,0 +1,46 @@
+# Đóng gói server PC (Linux / Windows)
+
+Tạo một thư mục chạy ngay trên máy khác, **không cần pip**, Windows **không cần cài Python**. adb **không**
+đóng gói (cài riêng trên máy đích).
+
+```bash
+packaging/build.sh              # cả hai
+packaging/build.sh linux        # chỉ Linux
+packaging/build.sh windows      # chỉ Windows
+```
+
+Chạy trên Linux có `python3` + `pip` (bản đóng gói Windows cũng build từ Linux: pip tải wheel `win_amd64`).
+Lần đầu cần mạng (PyPI, python.org); mọi thứ tải về nằm ở `packaging/.cache/` nên lần sau build offline.
+
+| Kết quả (`packaging/dist/`) | Gồm | Cỡ |
+|---|---|---|
+| `ssc-linux/`, `ssc-linux-x86_64.tar.gz` | `ssc-server` + `lib/` (psutil) — chạy bằng `python3` của máy | ~1.7 MB (0.5 MB nén) |
+| `ssc-windows/`, `ssc-windows-amd64.zip` | `ssc-server.cmd` + `python\` (Python nhúng 3.13 + mọi thư viện) | ~59 MB (23 MB nén) |
+
+Mỗi bản có `README.txt` (cách chạy trên máy đích) và `BUILD.txt` (commit, Python, phiên bản thư viện).
+Mã `server/`, `tools/` và giao diện được chép nguyên vẹn (bỏ `server/tests`, `__pycache__`), nên bản đóng gói
+chạy đúng như chạy từ mã nguồn.
+
+## Thư viện
+
+- `lock-windows.txt` — mọi gói của `server/requirements-windows.txt` + gói phụ thuộc, **phiên bản cố định**.
+  Python nhúng: `PY_WIN` / `PY_WIN_SHA256` trong `build.sh` (SHA-256 lấy từ API python.org, kiểm tra mỗi lần build).
+  numpy chiếm phần lớn dung lượng (OpenBLAS ~20 MB) nhưng cần cho sóng âm (`soundcard` bắt buộc numpy).
+- `lock-linux.txt` — chỉ psutil (wheel abi3, dùng cho mọi Python 3 ≥ 3.6). Không đóng gói `dbus-python`
+  (không có wheel, phải khớp Python của máy — Ubuntu / Debian / Fedora desktop có sẵn `python3-dbus`) và numpy
+  (tuỳ chọn; mỗi bản Python một wheel ~16 MB).
+
+Thêm / nâng thư viện: sửa file lock (và `server/requirements-windows.txt` nếu là gói mới), chạy lại `build.sh`.
+
+## Thư mục
+
+```
+packaging/
+  build.sh               script đóng gói
+  lock-linux.txt         thư viện Linux (phiên bản cố định)
+  lock-windows.txt       thư viện Windows (phiên bản cố định)
+  launchers/linux/       ssc-server, README.txt  → chép vào bản Linux
+  launchers/windows/     ssc-server.cmd, claude-statusline.cmd, README.txt  → chép vào bản Windows
+  dist/                  kết quả (không commit)
+  .cache/                wheel + Python nhúng đã tải (không commit)
+```

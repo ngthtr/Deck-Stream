@@ -1,0 +1,9 @@
+#!/bin/sh
+# ssc-server — chạy server PC bằng python3 của máy + thư viện đóng gói sẵn trong lib/ (không cần pip).
+#   ./ssc-server --adb <SERIAL> --weather "Ho Chi Minh"      (tuỳ chọn: ./ssc-server -h)
+D=$(cd "$(dirname "$0")" && pwd)
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Cần python3 (Ubuntu / Debian: sudo apt install python3)" >&2
+  exit 1
+fi
+PYTHONPATH="$D/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 "$D/server/ssc_server.py" "$@"

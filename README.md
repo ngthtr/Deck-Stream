@@ -1,24 +1,27 @@
 # Màn hình phụ điều khiển PC
 
-## Cài đặt một lần (PC Ubuntu)
+## Setup
 
-```bash
-sudo apt install adb python3-psutil python3-dbus   # thường đã có trên Ubuntu
-sudo usermod -aG input $USER                        # cho phép đếm tốc độ gõ phím
-sudo reboot                                         # đăng xuất/đăng nhập lại là KHÔNG đủ
-```
+**1. PC** — chọn một cách:
 
-## Cài đặt một lần (PC Windows 10 1809+ / 11)
+| | Linux | Windows 10 1809+ / 11 |
+|---|---|---|
+| Bản đóng gói (không cần pip) | giải nén `ssc-linux-x86_64.tar.gz`<br>`sudo apt install adb` | giải nén `ssc-windows-amd64.zip`<br>`winget install Google.PlatformTools Git.Git` |
+| Từ mã nguồn | `sudo apt install adb python3-psutil python3-dbus` | `winget install Python.Python.3.12 Google.PlatformTools Git.Git`<br>`py -m pip install -r server\requirements-windows.txt` |
 
-Chưa chạy thử trên máy Windows thật: mới chỉ có test logic chạy trên Linux.
+Bản đóng gói tạo bằng `packaging/build.sh` (xem `packaging/README.md`). Windows: chạy `tools/android.sh` trong **Git Bash**.
 
-```powershell
-winget install Python.Python.3.12 Google.PlatformTools     # Python + adb (hoặc tải platform-tools, thêm vào PATH)
-py -m pip install -r server\requirements-windows.txt
-```
+Linux, đếm tốc độ gõ (một lần): `sudo usermod -aG input $USER && sudo reboot`
 
-Chỉ `psutil` là bắt buộc. Thiếu gói nào thì riêng phần đó báo "không hỗ trợ" (server ghi log gợi ý lệnh
-`pip`), phần còn lại vẫn chạy:
+**2. Điện thoại** — bật Gỡ lỗi USB, cắm dây: `adb devices` → lấy SERIAL (Wi-Fi: xem mục dưới).
+
+**3. Đẩy giao diện** — `ANDROID_SERIAL=<SERIAL> tools/android.sh deploy`
+
+**4. Chạy** — xem [Chạy hằng ngày](#chạy-hằng-ngày).
+
+### Ghi chú Windows
+
+Thiếu thư viện nào thì riêng phần đó báo "không hỗ trợ" (bản đóng gói đã có đủ):
 
 | Phần | Cách làm trên Windows | Cần |
 |---|---|---|
@@ -33,19 +36,9 @@ Chỉ `psutil` là bắt buộc. Thiếu gói nào thì riêng phần đó báo 
 Ảnh bìa bài hát chưa hiện được, vì Windows không cấp URL ảnh. Phím gõ vào cửa sổ chạy quyền
 Administrator không được đếm, trừ khi server cũng chạy quyền Administrator.
 
-Trên Windows: dùng `py` thay cho `python3`; chạy `tools/android.sh` trong **Git Bash**.
+## Kết nối điện thoại qua Wi-Fi
 
-## Kết nối điện thoại
-
-Bật **Tuỳ chọn nhà phát triển → Gỡ lỗi USB** trên điện thoại.
-
-**Dây USB**
-
-```bash
-adb devices                 # cắm dây, bấm "Cho phép" trên điện thoại → lấy SERIAL
-```
-
-**Wi-Fi** (PC và điện thoại cùng mạng)
+PC và điện thoại cùng mạng.
 
 ```bash
 # Cách 1: cắm dây một lần
@@ -59,22 +52,22 @@ adb connect <IP>:<cổng-kết-nối>       # cổng hiện ở màn hình Gỡ 
 
 Điện thoại khởi động lại / đổi mạng thì chạy lại `adb connect`.
 
-## Đẩy giao diện lên điện thoại
-
-```bash
-export ANDROID_SERIAL=<SERIAL>
-tools/android.sh deploy      # lần đầu hoặc sau khi sửa code
-```
-
 ## Chạy hằng ngày
 
-```bash
-# 1. PC (Ctrl+C để dừng)
-python3 server/ssc_server.py --adb <SERIAL> --weather "Ho Chi Minh"
+**1. Chạy server trên PC** (Ctrl+C để dừng):
 
-# 2. Điện thoại: bật web server trên máy (nếu chưa chạy) + mở trang nối PC
-tools/android.sh pc
+| | Linux | Windows (cmd / PowerShell) |
+|---|---|---|
+| Bản đóng gói | `./ssc-server --adb <SERIAL> --weather "Ho Chi Minh"` | `.\ssc-server.cmd --adb <SERIAL> --weather "Ho Chi Minh"` |
+| Từ mã nguồn | `python3 server/ssc_server.py --adb <SERIAL> --weather "Ho Chi Minh"` | `py server\ssc_server.py --adb <SERIAL> --weather "Ho Chi Minh"` |
+
+**2. Mở trang nối PC trên điện thoại** (bật web server trên điện thoại nếu chưa chạy; Windows: chạy trong Git Bash):
+
+```bash
+ANDROID_SERIAL=<SERIAL> tools/android.sh pc
 ```
+
+Sửa code giao diện → `tools/android.sh deploy` lại.
 
 Điện thoại khởi động lại / báo "This site can't be reached" → chạy lại bước 2.
 

@@ -1,0 +1,8 @@
+# Thư viện đóng gói cho Linux (x86_64) — chạy bằng python3 có sẵn của máy.
+# psutil là wheel abi3: một bản dùng được cho mọi Python 3 từ 3.6.
+# KHÔNG đóng gói:
+#   dbus-python  — không có wheel trên PyPI, phải khớp đúng Python của máy; Ubuntu / Debian / Fedora desktop có sẵn
+#                  (python3-dbus). Thiếu thì riêng nhạc / độ sáng màn rời báo "không hỗ trợ".
+#   numpy        — tuỳ chọn (phổ sóng âm nhanh hơn); mỗi bản Python cần một wheel ~16 MB nên bỏ cho gọn.
+
+psutil==7.2.2

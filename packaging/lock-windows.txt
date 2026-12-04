@@ -1,0 +1,21 @@
+# Thư viện đóng gói cho Windows (Python nhúng 3.13, win_amd64) — phiên bản cố định để bản đóng gói luôn giống nhau.
+# Danh sách gói lấy từ server/requirements-windows.txt (+ các gói phụ thuộc của chúng).
+# Nâng phiên bản: sửa ở đây rồi chạy lại packaging/build.sh windows.
+
+psutil==7.2.2                                   # số liệu máy (bắt buộc)
+numpy==2.5.5                                    # phổ sóng âm (soundcard cũng cần)
+
+comtypes==1.5.0                                 # âm lượng / mic / đổi loa ↔ tai nghe
+pycaw==20260927
+typing_extensions==4.16.0                       # pycaw cần
+
+winrt-runtime==4.2.1                            # nhạc / video (bảng media của Windows)
+winrt-Windows.Foundation==4!10.0.28000.2957
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957
+winrt-Windows.Media==4!10.0.28000.2957
+winrt-Windows.Media.Control==4!10.0.28000.2957
+winrt-Windows.Storage.Streams==4!10.0.28000.2957
+
+soundcard==0.4.6                                # sóng âm: WASAPI loopback
+cffi==2.1.1                                     # soundcard cần
+pycparser==3.12
