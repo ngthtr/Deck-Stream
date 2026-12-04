@@ -48,7 +48,7 @@ def build_message(p, players):
         "sources": [x["name"] for x in players],
         "title": title or p["identity"],
         "artist": p["artist"] or "",
-        "artUrl": art if art.startswith(("http://", "https://")) else None,
+        "artUrl": art if art.startswith(("http://", "https://", "data:image/")) else None,
         "state": p["status"],
         "positionSec": round(min(p["pos"], length) if length else p["pos"], 1),
         "durationSec": round(length),

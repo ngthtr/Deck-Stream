@@ -89,6 +89,19 @@ def claude_model_name(model):
     return family.capitalize() + (" " + ".".join(nums) if nums else "")
 
 
+def antigravity_model_name(model):
+    """'gemini-4-neon-medium' → 'Gemini 4 Neon', 'claude-opus-4-6' → 'Opus 4.6'."""
+    if not model:
+        return "Unknown"
+    low = model.lower()
+    if low.startswith("claude-"):
+        return claude_model_name(model)
+    parts = [p for p in re.split(r"[-_]+", model) if p and p.lower() not in ("low", "medium", "high")]
+    if not parts:
+        return model
+    return " ".join(p.capitalize() if p.isalpha() else p for p in parts)
+
+
 def local_day(ts):
     return time.strftime("%Y-%m-%d", time.localtime(ts))
 
@@ -185,6 +198,81 @@ def copilot_roots(env=None, home=None):
     home = home or os.path.expanduser("~")
     base = env.get("COPILOT_HOME") or os.path.join(home, ".copilot")
     return [os.path.join(base, "session-state")]
+
+
+def antigravity_roots(env=None, home=None):
+    env = os.environ if env is None else env
+    home = home or os.path.expanduser("~")
+    dirs = []
+    if env.get("ANTIGRAVITY_HOME"):
+        dirs.append(os.path.join(env["ANTIGRAVITY_HOME"], "brain"))
+    dirs.extend([
+        os.path.join(home, ".gemini", "antigravity-cli", "brain"),
+        os.path.join(home, ".gemini", "antigravity", "brain"),
+    ])
+    out = []
+    for d in dirs:
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def claude_account(env=None, home=None):
+    """Email / tên tài khoản Claude Code từ ~/.claude.json (chỉ đọc trường hiển thị, không đọc token)."""
+    home = home or os.path.expanduser("~")
+    try:
+        with open(os.path.join(home, ".claude.json"), "rb") as f:
+            d = json.loads(f.read(1 << 20))
+        oa = d.get("oauthAccount") if isinstance(d, dict) else None
+        if isinstance(oa, dict):
+            return oa.get("emailAddress") or oa.get("displayName") or oa.get("fullName") or None
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def copilot_account(cache_paths=None, env=None, home=None):
+    """Tên đăng nhập GitHub Copilot từ bộ đệm cục bộ (chỉ đọc trường login/user, không đọc token)."""
+    home = home or os.path.expanduser("~")
+    for p in (cache_paths or copilot_cache_paths(env, home)):
+        try:
+            with open(p, "r", encoding="utf-8", errors="replace") as f:
+                lines = f.read(1 << 18).split("\n")
+            while lines and lines[0].lstrip().startswith("//"):
+                lines.pop(0)
+            d = json.loads("\n".join(lines))
+            entries = d.get("copilotUserCache") if isinstance(d, dict) else None
+            if isinstance(entries, dict):
+                for v in entries.values():
+                    resp = v.get("response") if isinstance(v, dict) else None
+                    if isinstance(resp, dict) and resp.get("login"):
+                        return str(resp["login"])
+        except (OSError, ValueError):
+            continue
+    for rel in ((".config", "github-copilot", "hosts.json"), (".config", "github-copilot", "apps.json")):
+        try:
+            with open(os.path.join(home, *rel), "rb") as f:
+                d = json.loads(f.read(1 << 16))
+            if isinstance(d, dict):
+                for v in d.values():
+                    if isinstance(v, dict) and v.get("user"):
+                        return str(v["user"])
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def antigravity_account(env=None, home=None):
+    """Email tài khoản Google đang đăng nhập Antigravity (~/.gemini/google_accounts.json)."""
+    home = home or os.path.expanduser("~")
+    try:
+        with open(os.path.join(home, ".gemini", "google_accounts.json"), "rb") as f:
+            d = json.loads(f.read(1 << 16))
+        if isinstance(d, dict) and d.get("active"):
+            return str(d["active"])
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 # ------------------------------------------------------------------ đọc log tăng dần
@@ -325,6 +413,25 @@ def parse_copilot_quota(e):
         used = max(used, ent * (100 - float(q["remainingPercentage"])) / 100)
     return ("q", e.get("id") or ts), (ts, QUOTA, None if unlimited else ent, round(used, 1),
                                       parse_ts(q.get("resetDate")))
+
+
+# ---- Antigravity: (ts, model, totalTokens)
+def _antigravity_match(line):
+    return b"PLANNER_RESPONSE" in line and b"input_tokens" in line
+
+
+def parse_antigravity(e):
+    if e.get("type") != "PLANNER_RESPONSE":
+        return None
+    ts = parse_ts(e.get("created_at"))
+    if ts is None:
+        return None
+    tok = int(e.get("input_tokens") or 0) + int(e.get("output_tokens") or 0) + int(e.get("cache_read_tokens") or 0)
+    if tok <= 0:
+        return None
+    model = antigravity_model_name(e.get("model"))
+    key = (e.get("created_at"), e.get("step_index"), tok)
+    return key, (ts, model, tok)
 
 
 def parse_copilot_cache(text):
@@ -721,6 +828,26 @@ def _days(days, now, empty):
     return out
 
 
+def antigravity_summary(records, now, available):
+    today0, week0, month0 = local_day_start(now), local_day_start(now, 6), local_month_start(now)
+    new = lambda: {"tokens": 0, "requests": 0}  # noqa: E731
+    today, week, month = new(), new(), new()
+    models = {}
+    for ts, model, tok in records:
+        targets = [b for b, start in ((today, today0), (week, week0), (month, month0)) if ts >= start]
+        if ts >= month0:
+            targets.append(models.setdefault(model, new()))
+        for b in targets:
+            b["tokens"] += tok
+            b["requests"] += 1
+    return {
+        "available": available,
+        "lastAt": int(max(r[0] for r in records)) if records else None,
+        "today": today, "week": week, "month": month,
+        "models": _top(models, "tokens"),
+    }
+
+
 def _top(models, by):
     items = sorted(models.items(), key=lambda kv: (-kv[1][by], -kv[1]["requests"], kv[0]))[:TOP_MODELS]
     return [dict(v, name=k) for k, v in items]
@@ -728,8 +855,8 @@ def _top(models, by):
 
 # ------------------------------------------------------------------ dịch vụ
 class AiUsageService:
-    def __init__(self, hub, enabled=True, claude=None, copilot=None, claude_limits=None, copilot_cache=None,
-                 copilot_history=None, clock=time.time, copilot_api=True):
+    def __init__(self, hub, enabled=True, claude=None, copilot=None, antigravity=None, claude_limits=None,
+                 copilot_cache=None, copilot_history=None, clock=time.time, copilot_api=True):
         self.hub = hub
         self.enabled = enabled
         self.clock = clock
@@ -738,6 +865,8 @@ class AiUsageService:
                               lambda f: f.endswith(".jsonl"), _claude_match, parse_claude)
         self.copilot = LogTail(copilot_roots() if copilot is None else copilot,
                                lambda f: f == "events.jsonl", _copilot_match, parse_copilot)
+        self.antigravity = LogTail(antigravity_roots() if antigravity is None else antigravity,
+                                   lambda f: f == "transcript.jsonl", _antigravity_match, parse_antigravity)
         self.quota = QuotaHistory(copilot_cache_paths() if copilot_cache is None else copilot_cache,
                                   copilot_history_path() if copilot_history is None else copilot_history)
         self.api = copilot_api if isinstance(copilot_api, CopilotApi) else CopilotApi(enabled=bool(copilot_api))
@@ -766,16 +895,24 @@ class AiUsageService:
         now = self.clock()
         self.claude.scan(now)
         self.copilot.scan(now)
+        self.antigravity.scan(now)
         self.quota.update(now, [r for r in self.copilot.records.values() if r[1] == QUOTA])
         self._poll_api(now, True)
-        return {
-            "type": "aiUsage",
-            "claude": claude_summary(list(self.claude.records.values()), now, self.claude.available(),
-                                     read_claude_limits(self.claude_limits, now)),
-            "copilot": copilot_summary(list(self.copilot.records.values()), now,
-                                       self.copilot.available() or self.quota.available() or self.api.status == "ok",
-                                       list(self.quota.points.values()), self.api.status),
-        }
+        cl_recs = list(self.claude.records.values())
+        cl_lim = read_claude_limits(self.claude_limits, now)
+        cl = claude_summary(cl_recs, now, bool(cl_recs or cl_lim), cl_lim)
+        cl["account"] = claude_account() if cl["available"] else None
+
+        cp_recs = list(self.copilot.records.values())
+        cp_pts = list(self.quota.points.values())
+        cp = copilot_summary(cp_recs, now, bool(cp_recs or cp_pts or self.api.status == "ok"), cp_pts, self.api.status)
+        cp["account"] = copilot_account(self.quota.cache_paths) if cp["available"] else None
+
+        ag_recs = list(self.antigravity.records.values())
+        ag = antigravity_summary(ag_recs, now, bool(ag_recs))
+        ag["account"] = antigravity_account() if ag["available"] else None
+
+        return {"type": "aiUsage", "claude": cl, "copilot": cp, "antigravity": ag}
 
     def _poll_api(self, now, active):
         if self.api.due(now, active):
@@ -794,8 +931,9 @@ class AiUsageService:
             t0 = time.monotonic()
             msg = await asyncio.get_running_loop().run_in_executor(None, self.build)
             if self.state is None:
-                log.info("Mức dùng AI: đọc log xong (%.1f s) — Claude %d lượt, Copilot %d lượt trong %d ngày",
-                         time.monotonic() - t0, len(self.claude.records), len(self.copilot.records), KEEP_DAYS)
+                log.info("Mức dùng AI: đọc log xong (%.1f s) — Claude %d, Copilot %d, Antigravity %d lượt trong %d ngày",
+                         time.monotonic() - t0, len(self.claude.records), len(self.copilot.records),
+                         len(self.antigravity.records), KEEP_DAYS)
             if msg != self.state:
                 self.state = msg
                 await self._send(msg)

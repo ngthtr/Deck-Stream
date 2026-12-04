@@ -27,7 +27,7 @@ const TEMPLATE =
   '<section class="card media is-empty" data-ref="media">' +
   '<div class="media__main">' +
   '<div class="media__head">' +
-  '<div class="media__art" data-ref="art">' + icon('note') + '</div>' +
+  '<div class="media__art" data-ref="art">' + icon('note') + '<img data-ref="artImg" alt="" hidden></div>' +
   '<div class="media__info">' +
   '<div class="media__title" data-ref="title"></div>' +
   '<div class="media__meta"><span class="media__artist" data-ref="artist"></span>' +
@@ -231,6 +231,11 @@ export function mountControls(root, store) {
   }
   store.subscribe((s) => s.lyrics, syncLyric, { immediate: false });
 
+  let lastArt = null;
+  r.artImg.addEventListener('error', () => {
+    r.artImg.hidden = true;
+  });
+
   store.subscribe((s) => s.media, (m) => {
     media = m;
     const ok = !!(m && m.available);
@@ -253,6 +258,11 @@ export function mountControls(root, store) {
     viz.setPlaying(ok && m.state === 'playing');
     syncLyric();
     if (!ok) {
+      if (lastArt) {
+        lastArt = null;
+        r.artImg.hidden = true;
+        r.artImg.removeAttribute('src');
+      }
       progressTicker.stop();
       return;
     }
@@ -261,6 +271,17 @@ export function mountControls(root, store) {
     setText(r.sourceName, m.source || '');
     r.source.setAttribute('aria-label', 'Source: ' + (m.source || '') + '. Tap to change');
     setIcon(r.art.querySelector('.icon'), m.kind === 'video' ? 'film' : 'note');
+    const art = m.artUrl || null;
+    if (art !== lastArt) {
+      lastArt = art;
+      if (art) {
+        r.artImg.src = art;
+        r.artImg.hidden = false;
+      } else {
+        r.artImg.hidden = true;
+        r.artImg.removeAttribute('src');
+      }
+    }
     setIcon(playIcon, m.state === 'playing' ? 'pause' : 'play');
     r.play.setAttribute('aria-label', m.state === 'playing' ? 'Pause' : 'Play');
     renderProgress();

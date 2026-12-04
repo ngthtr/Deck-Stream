@@ -1,0 +1,10 @@
+#!/bin/sh
+# ssc-server — chạy server PC bằng python3 của máy + thư viện đóng gói sẵn trong lib/ (không cần pip).
+#   ./ssc-server                 dùng tuỳ chọn trong ssc-server.conf (mặc định: --adb)
+#   ./ssc-server --adb SERIAL    (mọi tuỳ chọn: ./ssc-server -h)
+D=$(cd "$(dirname "$0")" && pwd)
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Cần python3 (macOS: xcode-select --install hoặc brew install python)" >&2
+  exit 1
+fi
+PYTHONPATH="$D/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 "$D/server/ssc_server.py" "$@"

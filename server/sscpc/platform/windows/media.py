@@ -17,6 +17,7 @@ import logging
 import re
 
 from ..base import MediaBackend, Unsupported
+from ..common import ART_MAX_BYTES, art_data_uri
 from ._win import IS_WINDOWS, has_modules, warn_once
 
 log = logging.getLogger("ssc.media")
@@ -141,6 +142,7 @@ class WinMedia(MediaBackend):
     def __init__(self):
         self._api = None
         self._manager = None
+        self._art_cache = {}  # (aumid, title, artist) → data_uri
 
     async def _mgr(self):
         if not IS_WINDOWS:
@@ -187,11 +189,45 @@ class WinMedia(MediaBackend):
         length = seconds(tl.end_time) - start
         p = normalize(sid, aumid, status, props.title if props else "", props.artist if props else "",
                       0.0, length, shuffle, loop)
+        p["artUrl"] = await self._read_thumb(props, aumid, p["title"], p["artist"])
         p["pos"] = interpolate(seconds(tl.position) - start, p["length"], p["status"], tl.last_updated_time,
                                now, info.playback_rate)
         p["_session"] = s
         p["_start"] = start
         return p
+
+    async def _read_thumb(self, props, aumid, title, artist):
+        """Đọc ảnh bìa từ GSMTC thumbnail (IRandomAccessStreamReference) → data URI (có cache theo bài)."""
+        thumb = getattr(props, "thumbnail", None) if props else None
+        if not thumb or not title:
+            return ""
+        key = (aumid, title, artist)
+        if key in self._art_cache:
+            return self._art_cache[key]
+        uri = ""
+        try:
+            import importlib
+
+            streams = None
+            for pkg in ("winrt", "winsdk"):
+                if has_modules(pkg + ".windows.storage.streams"):
+                    streams = importlib.import_module(pkg + ".windows.storage.streams")
+                    break
+            if streams is not None:
+                stream = await thumb.open_read_async()
+                size = int(getattr(stream, "size", 0) or 0)
+                if 0 < size <= ART_MAX_BYTES:
+                    reader = streams.DataReader(stream)
+                    loaded = await reader.load_async(size)
+                    buf = bytearray(loaded)
+                    reader.read_bytes(buf)
+                    uri = art_data_uri(bytes(buf), getattr(stream, "content_type", None))
+        except Exception as e:
+            log.debug("GSMTC thumbnail: %s", e)
+        if len(self._art_cache) > 32:
+            self._art_cache.clear()
+        self._art_cache[key] = uri
+        return uri
 
     async def control(self, player, action, value=None):
         await self._mgr()

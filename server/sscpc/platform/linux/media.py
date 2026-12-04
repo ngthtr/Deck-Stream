@@ -8,6 +8,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
 from ..base import MediaBackend
+from ..common import file_art_to_data_uri
 
 ROOT = "org.mpris.MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
@@ -42,6 +43,7 @@ class MprisMedia(MediaBackend):
     def __init__(self):
         self._ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dbus")
         self._b = None
+        self._art_cache = {}
 
     # ------------------------------------------------------------ phần chạy trong luồng dbus
     def _bus(self):
@@ -91,10 +93,13 @@ class MprisMedia(MediaBackend):
                 continue  # player vừa thoát / không trả lời
             md = {k: v[1] for k, v in (p.get("Metadata") or {}).items()}  # a{sv}: mỗi giá trị là (kiểu, giá trị)
             pos = p.get("Position")
-            players.append(normalize(n, ident, str(p.get("PlaybackStatus", "")), md,
-                                     int(pos) / 1e6 if isinstance(pos, int) else 0.0,
-                                     bool(p["Shuffle"]) if "Shuffle" in p else None,
-                                     _LOOP.get(str(p["LoopStatus"])) if "LoopStatus" in p else None))
+            p_item = normalize(n, ident, str(p.get("PlaybackStatus", "")), md,
+                               int(pos) / 1e6 if isinstance(pos, int) else 0.0,
+                               bool(p["Shuffle"]) if "Shuffle" in p else None,
+                               _LOOP.get(str(p["LoopStatus"])) if "LoopStatus" in p else None)
+            if p_item["artUrl"].startswith("file://"):
+                p_item["artUrl"] = file_art_to_data_uri(p_item["artUrl"], self._art_cache)
+            players.append(p_item)
         return players
 
     def _control(self, p, action, value):

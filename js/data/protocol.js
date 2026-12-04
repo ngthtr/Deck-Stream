@@ -81,6 +81,7 @@ export const ANDROID_OP = Object.freeze({
   WAKE: 'wake',
   SLEEP: 'sleep',
   SCREENSHOT: 'screenshot', // lưu PNG trên PC
+  SCRCPY: 'scrcpy', // mở cửa sổ scrcpy trên PC
   OPEN_URL: 'openUrl', // arg: URL
   ROOT: 'root',
   REMOUNT: 'remount',

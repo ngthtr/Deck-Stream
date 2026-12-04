@@ -1,0 +1,6 @@
+# Thư viện cho server trên macOS:  python3 -m pip install -r server/requirements-macos.txt
+# Chỉ psutil là bắt buộc; mọi phần điều khiển macOS (âm thanh, độ sáng, media, khoá máy,
+# nhiệt độ SoC, GPU, tốc độ gõ, sóng âm) dùng trực tiếp framework / lệnh có sẵn của macOS.
+
+psutil                                  # số liệu máy (bắt buộc)
+# numpy                                 # tuỳ chọn: phân tích phổ sóng âm nhanh hơn (~40 lần)

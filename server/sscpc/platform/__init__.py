@@ -2,7 +2,7 @@
 
     base.py      interface + mặc định "không hỗ trợ" (Platform, AudioBackend, MediaBackend, …)
     linux/       pactl, MPRIS, logind/systemd, evdev, parec, sysfs — đầy đủ
-    macos/       khung sẵn (số liệu máy chạy được, còn lại "unsupported")
+    macos/       CoreAudio, DisplayServices, AppleScript, IOHID / ioreg, CGEventTap, Process Tap — đầy đủ
     windows/     Core Audio, GSMTC (WinRT), WMI / DDC/CI, hook bàn phím, WASAPI loopback — đầy đủ
                  (chưa chạy thử trên máy Windows thật; thư viện tuỳ chọn: requirements-windows.txt)
 

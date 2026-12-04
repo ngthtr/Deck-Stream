@@ -31,6 +31,7 @@ const OP_LABEL = {
   wake: 'Screen on',
   sleep: 'Screen off',
   screenshot: 'Screenshot',
+  scrcpy: 'Scrcpy',
   openUrl: 'Open URL',
   root: 'adb root',
   remount: 'adb remount',
@@ -75,14 +76,19 @@ const TEMPLATE =
   '<span class="adb__empty-hint" data-ref="emptyHint"></span></div>' +
   '</section>' +
   '<div class="adb__actions">' +
-  tile('reboot', 'restart', 'Reboot') +
-  tile('bootloader', 'chip', 'Bootloader') +
-  tile('sideload', 'sideload', 'Sideload') +
-  tile('stay', 'coffee', 'Stay awake') +
-  tile('wifi', 'wifi', 'Wi-Fi') +
-  tile('cmd', 'terminal', 'Command') +
+  tile('scrcpy', 'cast', 'Scrcpy') +
   tile('shot', 'screenshot', 'Screenshot') +
   tile('sleep', 'moon', 'Screen off') +
+  tile('stay', 'coffee', 'Stay awake') +
+  tile('wifiToggle', 'wifi', 'Wi-Fi') +
+  tile('reboot', 'restart', 'Reboot') +
+  tile('bootloader', 'chip', 'Bootloader') +
+  tile('recovery', 'wrench', 'Recovery') +
+  tile('sideload', 'sideload', 'Sideload') +
+  tile('root', 'terminal', 'adb root') +
+  tile('remount', 'disk', 'Remount') +
+  tile('tcpip', 'link', 'Wireless') +
+  tile('disconnect', 'x', 'Disconnect') +
   tile('more', 'more', 'More') +
   '</div>' +
   '<button class="card adb__job" type="button" data-ref="job" aria-label="Last command result">' +
@@ -286,14 +292,24 @@ export function mountDevices(root, store) {
     r.all.disabled = !devices.length;
     setText(r.count, devices.length ? t.length + ' / ' + devices.length + ' selected' : '');
     const none = !t.length;
-    ['reboot', 'bootloader', 'sideload', 'stay', 'wifi', 'cmd', 'shot', 'sleep', 'more'].forEach((k) => {
+    ['scrcpy', 'shot', 'sleep', 'stay', 'wifiToggle', 'reboot', 'bootloader', 'recovery', 'sideload',
+      'root', 'remount', 'tcpip', 'more'].forEach((k) => {
       r[k].disabled = none;
     });
+    r.disconnect.disabled = !t.some((d) => d.transport === 'wifi');
     const known = t.filter((d) => d.stayAwake != null);
     const stayOn = known.length > 0 && known.every((d) => d.stayAwake);
     toggleClass(r.stay, 'is-on', stayOn);
     setAttr(r.stay, 'aria-pressed', String(stayOn));
     setText(r.stayLabel, known.length && !stayOn && known.some((d) => d.stayAwake) ? 'Stay awake (mixed)' : 'Stay awake');
+    // Wi-Fi: mọi máy đã biết đều tắt → "Wi-Fi on"; còn máy nào bật → "Wi-Fi off"
+    const wStates = t.filter((d) => d.state === 'device' && d.wifi && d.wifi.on != null).map((d) => d.wifi.on);
+    const wifiAllOff = wStates.length > 0 && wStates.every((v) => !v);
+    const wifiAllOn = wStates.length > 0 && wStates.every((v) => v);
+    toggleClass(r.wifiToggle, 'is-on', wifiAllOn);
+    setAttr(r.wifiToggle, 'aria-pressed', String(wifiAllOn));
+    setText(r.wifiToggleLabel, wifiAllOff ? 'Wi-Fi on' : 'Wi-Fi off');
+    setIcon(r.wifiToggle.querySelector('.icon'), wifiAllOff ? 'wifi' : 'wifi-off');
     // Màn hình: mọi máy đã biết đều tắt → nút thành "Screen on"; còn máy nào sáng → "Screen off"
     const scr = t.filter((d) => d.state === 'device').map(screenOn).filter((v) => v !== null);
     const allOff = scr.length > 0 && scr.every((v) => !v);
@@ -349,10 +365,31 @@ export function mountDevices(root, store) {
     });
   }
 
+  r.scrcpy.addEventListener('click', () => run(ANDROID_OP.SCRCPY));
   r.reboot.addEventListener('click', () => confirmRun(ANDROID_OP.REBOOT));
   r.bootloader.addEventListener('click', () => confirmRun(ANDROID_OP.BOOTLOADER, 'They will stay in fastboot until rebooted.'));
+  r.recovery.addEventListener('click', () => confirmRun(ANDROID_OP.RECOVERY));
   r.sideload.addEventListener('click', () =>
     confirmRun(ANDROID_OP.SIDELOAD, 'They will wait in recovery for `adb sideload <file.zip>`.'));
+  r.wifiToggle.addEventListener('click', () => {
+    const t = targets();
+    const wStates = t.filter((d) => d.state === 'device' && d.wifi && d.wifi.on != null).map((d) => d.wifi.on);
+    const allOff = wStates.length > 0 && wStates.every((v) => !v);
+    if (allOff) {
+      run(ANDROID_OP.WIFI_ON);
+    } else {
+      const wifiDevs = t.filter((d) => d.transport === 'wifi');
+      const lose = wifiDevs.length ? ' ' + plural(wifiDevs.length, 'device') + ' connected over Wi-Fi will lose adb.' : '';
+      confirmRun(ANDROID_OP.WIFI_OFF, 'Turns Wi-Fi off.' + lose);
+    }
+  });
+  r.root.addEventListener('click', () => confirmRun(ANDROID_OP.ROOT, 'adbd restarts; only works on userdebug/eng builds.'));
+  r.remount.addEventListener('click', () => run(ANDROID_OP.REMOUNT, null, { show: true }));
+  r.tcpip.addEventListener('click', () => run(ANDROID_OP.TCPIP, null, { show: true }));
+  r.disconnect.addEventListener('click', () => {
+    const wifiDevs = targets().filter((d) => d.transport === 'wifi');
+    if (wifiDevs.length) run(ANDROID_OP.DISCONNECT, null, { serials: wifiDevs.map((d) => d.serial) });
+  });
   r.stay.addEventListener('click', () => {
     const t = targets().filter((d) => d.stayAwake != null);
     const on = !(t.length && t.every((d) => d.stayAwake));
@@ -369,12 +406,12 @@ export function mountDevices(root, store) {
   });
   r.shot.addEventListener('click', () => run(ANDROID_OP.SCREENSHOT, null, { show: true }));
 
-  // ---- Chạy lệnh adb shell
+  // ---- Chạy lệnh adb shell (nhiều bước → trong More)
   function recentCommands() {
     const list = storage.get(K.adbCommands, []);
     return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
   }
-  r.cmd.addEventListener('click', () => {
+  function openShell() {
     const t = targets();
     const recent = recentCommands();
     const chips = recent.concat(CONFIG.adb.presets.filter((p) => recent.indexOf(p) < 0));
@@ -392,10 +429,10 @@ export function mountDevices(root, store) {
         run(ANDROID_OP.SHELL, v.cmd, { show: true });
       },
     });
-  });
+  }
 
-  // ---- Kết nối Wi-Fi
-  r.wifi.addEventListener('click', () => {
+  // ---- Kết nối Wi-Fi (nhiều bước → trong More)
+  function openWifi() {
     const t = targets();
     const last = Object.assign({}, CONFIG.adb.wifiDefault, storage.get(K.adbWifi, null) || {});
     openPrompt({
@@ -418,7 +455,7 @@ export function mountDevices(root, store) {
         run(ANDROID_OP.WIFI, { ssid: v.ssid, password: v.security === 'open' ? '' : v.password, security: v.security }, { show: true });
       },
     });
-  });
+  }
 
   // ---- Thêm máy qua Wi-Fi (adb connect)
   r.add.addEventListener('click', () => {
@@ -426,7 +463,7 @@ export function mountDevices(root, store) {
       title: 'Connect a device over Wi-Fi',
       icon: 'link',
       fields: [{ name: 'addr', label: 'IP address[:port]', value: storage.get(K.adbConnect, ''), placeholder: '192.168.1.20:5555', mono: true, inputMode: 'url', maxLength: 64 }],
-      note: 'The device must have "adb tcpip" or wireless debugging on (tip: plug it in, select it, More → Wireless adb).',
+      note: 'The device must have "adb tcpip" or wireless debugging on (tip: plug it in, select it, tap Wireless).',
       submitLabel: 'Connect',
       validate: (v) => (/^[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(v.addr) ? null : 'Enter an address like 192.168.1.20:5555'),
       onSubmit: (v) => {
@@ -436,33 +473,20 @@ export function mountDevices(root, store) {
     });
   });
 
-  // ---- Thêm
+  // ---- More: chỉ giữ các lệnh cần nhập liệu / nhiều bước
   r.more.addEventListener('click', () => {
     const t = targets();
-    const wifiDevs = t.filter((d) => d.transport === 'wifi');
     openSheet({
       title: plural(t.length, 'device') + ' selected',
-      cols: true,
       items: [
-        { header: 'Device' },
-        { id: 'recovery', label: 'Reboot to recovery', icon: 'wrench' },
+        { id: 'cmd', label: 'Command (adb shell)…', icon: 'terminal' },
+        { id: 'wifi', label: 'Connect Wi-Fi (SSID / password)…', icon: 'wifi' },
         { id: 'openUrl', label: 'Open URL…', icon: 'globe' },
-        { header: 'Wi-Fi' },
-        { id: 'wifiOn', label: 'Wi-Fi on', icon: 'wifi' },
-        { id: 'wifiOff', label: 'Wi-Fi off', icon: 'wifi-off', warn: true },
-        { header: 'adb' },
-        { id: 'root', label: 'adb root', icon: 'terminal' },
-        { id: 'remount', label: 'adb remount', icon: 'terminal' },
-        { id: 'tcpip', label: 'Wireless adb (USB → Wi-Fi)', icon: 'link' },
-      ].concat(wifiDevs.length ? [{ id: 'disconnect', label: 'Disconnect Wi-Fi adb (' + wifiDevs.length + ')', icon: 'x' }] : []),
+      ],
       onSelect: (id) => {
-        if (id === 'recovery' || id === 'root') confirmRun(id, id === 'root' ? 'adbd restarts; only works on userdebug/eng builds.' : '');
-        else if (id === 'wifiOff') {
-          const lose = wifiDevs.length ? ' ' + plural(wifiDevs.length, 'device') + ' connected over Wi-Fi will lose adb.' : '';
-          confirmRun(id, 'Turns Wi-Fi off.' + lose);
-        } else if (id === 'openUrl') openUrl();
-        else if (id === 'disconnect') run(id, null, { serials: wifiDevs.map((d) => d.serial) });
-        else run(id, null, { show: id === 'tcpip' || id === 'remount' });
+        if (id === 'cmd') openShell();
+        else if (id === 'wifi') openWifi();
+        else if (id === 'openUrl') openUrl();
       },
     });
   });

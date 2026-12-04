@@ -1,8 +1,68 @@
 """common.py — tiện ích dùng chung cho các backend (chạy lệnh ngoài, nvidia-smi…)."""
 import asyncio
+import base64
 import logging
+import os
+import urllib.parse
 
 log = logging.getLogger("ssc.platform")
+
+ART_MAX_BYTES = 384 * 1024  # giới hạn kích thước ảnh bìa gửi qua WebSocket (~384 KB)
+
+
+def detect_image_mime(data):
+    """Nhận dạng MIME ảnh từ header bytes."""
+    if not data or len(data) < 4:
+        return None
+    if data[:2] == b"\xff\xd8":
+        return "image/jpeg"
+    if data[:4] == b"\x89PNG":
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] == b"GIF8":
+        return "image/gif"
+    return None
+
+
+def art_data_uri(data, mime=None, max_bytes=ART_MAX_BYTES):
+    """Bytes ảnh bìa → data URI 'data:image/...;base64,...' | '' nếu rỗng / quá lớn / không phải ảnh."""
+    if not data or len(data) > max_bytes:
+        return ""
+    mt = (mime or "").strip().lower()
+    if not mt.startswith("image/"):
+        mt = detect_image_mime(data) or ""
+    if not mt:
+        return ""
+    return "data:%s;base64,%s" % (mt, base64.b64encode(data).decode("ascii"))
+
+
+def file_art_to_data_uri(url, cache=None):
+    """Chuyển 'file:///...' (MPRIS trên Linux) → data URI để điện thoại hiển thị được. Có cache theo (path, mtime)."""
+    if not url or not url.startswith("file://"):
+        return url or ""
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
+    if not path or not os.path.isfile(path):
+        return ""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    if st.st_size <= 0 or st.st_size > ART_MAX_BYTES:
+        return ""
+    key = (path, st.st_mtime_ns)
+    if cache is not None and key in cache:
+        return cache[key]
+    try:
+        with open(path, "rb") as f:
+            uri = art_data_uri(f.read(ART_MAX_BYTES + 1))
+    except OSError:
+        return ""
+    if cache is not None:
+        if len(cache) > 32:
+            cache.clear()
+        cache[key] = uri
+    return uri
 
 
 async def run(cmd, wait=True):

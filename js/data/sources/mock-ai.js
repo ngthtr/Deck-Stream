@@ -82,6 +82,7 @@ export function createMockAi(emit, o) {
       type: MSG.AI_USAGE,
       claude: {
         available: true,
+        account: 'dev@example.com',
         lastAt: claude.lastAt,
         limits: claude.limits ? JSON.parse(JSON.stringify(claude.limits)) : null,
         window: claude.window && nowSec() < claude.window.end ? Object.assign({}, claude.window) : null,
@@ -95,6 +96,7 @@ export function createMockAi(emit, o) {
       },
       copilot: {
         available: true,
+        account: 'octocat',
         scope: 'cli', // premium theo log Copilot CLI (server thật: "account" khi có bản chụp hạn mức kỳ này)
         api: null, // server thật: "ok" khi hỏi được GitHub qua gh (số hạn mức thời gian thực)
         lastAt: copilot.lastAt,
@@ -109,6 +111,15 @@ export function createMockAi(emit, o) {
           pct: Math.round(((pMonth.premium + copilot.other) / copilot.limit) * 1000) / 10,
           at: copilot.lastAt, estimated: false },
         resetAt: Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) / 1000,
+      },
+      antigravity: {
+        available: true,
+        account: 'dev@gmail.com',
+        lastAt: Math.round(nowSec() - (o.idle ? 12 * 3600 : 15)),
+        today: { tokens: Math.round(cMonth.tokens * 0.12), requests: Math.round(cMonth.requests * 0.1) },
+        week: { tokens: Math.round(cMonth.tokens * 0.38), requests: Math.round(cMonth.requests * 0.32) },
+        month: { tokens: Math.round(cMonth.tokens * 0.65), requests: Math.round(cMonth.requests * 0.55) },
+        models: [{ name: 'Gemini 4 Neon', tokens: Math.round(cMonth.tokens * 0.65), requests: Math.round(cMonth.requests * 0.55) }],
       },
     };
   }

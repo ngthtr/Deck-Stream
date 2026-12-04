@@ -1,0 +1,8 @@
+# Thư viện đóng gói cho macOS (arm64 / x86_64) — chạy bằng python3 có sẵn của máy.
+# psutil là wheel abi3: một bản dùng được cho mọi Python 3 từ 3.6.
+# Mọi backend macOS (CoreAudio, DisplayServices, IOKit, CoreGraphics, CoreAudio Process Tap,
+# AppleScript, ioreg…) dùng trực tiếp framework / lệnh của hệ điều hành — không cần thư viện ngoài.
+# KHÔNG đóng gói:
+#   numpy        — tuỳ chọn (phổ sóng âm nhanh hơn); mỗi bản Python cần một wheel ~16 MB nên bỏ cho gọn.
+
+psutil==7.2.2

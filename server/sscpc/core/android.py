@@ -54,6 +54,7 @@ OPS = {
     "wake": ("Wake & unlock", ("device",)),
     "sleep": ("Screen off", ("device",)),
     "screenshot": ("Screenshot", ("device", "recovery")),
+    "scrcpy": ("Scrcpy", ("device",)),
     "openUrl": ("Open URL", ("device",)),
     "root": ("adb root", ("device",)),
     "remount": ("adb remount", ("device",)),
@@ -612,6 +613,8 @@ class AndroidService:
             return await self._shell(serial, "am start -a android.intent.action.VIEW -d %s" % q(arg), timeout=15)
         if op == "screenshot":
             return await self._screenshot(serial, rec)
+        if op == "scrcpy":
+            return await self._scrcpy(serial, rec)
         if op in ("root", "remount"):
             rc, out = await self._adb("-s", serial, op, timeout=30)
             if rc is None:
@@ -687,6 +690,24 @@ class AndroidService:
         with open(path, "wb") as f:
             f.write(data)
         return "Saved on the PC: %s" % path
+
+    async def _scrcpy(self, serial, rec):
+        exe = shutil.which("scrcpy")
+        if not exe:
+            raise JobError("scrcpy not found on the PC — install scrcpy and put it in PATH")
+        title = (rec and rec.get("model")) or serial
+        proc = await asyncio.create_subprocess_exec(
+            exe, "-s", serial, "--window-title", title,
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            rc = await asyncio.wait_for(proc.wait(), 0.5)
+        except asyncio.TimeoutError:
+            return "Opened scrcpy on the PC (%s)" % title
+        err = (await proc.stderr.read(4096)).decode("utf-8", "replace")
+        if rc != 0:
+            raise JobError(_last_line(err) or "scrcpy exited (%d)" % rc, err)
+        return "Opened scrcpy on the PC (%s)" % title
 
     async def _tcpip(self, serial, rec):
         if transport_of(serial) == "wifi":

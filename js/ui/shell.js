@@ -37,6 +37,27 @@ export function mountShell(app, store) {
     setText(r.host, host || 'Looking for PC…');
   });
 
+  // Pin laptop (chỉ hiện khi PC có pin; desktop trả null → ẩn)
+  store.subscribe(
+    (s) => {
+      const b = s.stats && s.stats.battery;
+      return b ? b.pct + '|' + (b.charging ? 1 : 0) : '';
+    },
+    () => {
+      const b = store.getState().stats && store.getState().stats.battery;
+      if (!b || b.pct == null) {
+        r.bat.hidden = true;
+        return;
+      }
+      r.bat.hidden = false;
+      setText(r.batPct, b.pct + '%');
+      setIcon(r.batIc, b.charging ? 'battery-charging' : 'battery');
+      r.bat.classList.toggle('is-charging', !!b.charging);
+      r.bat.classList.toggle('is-warn', !b.charging && b.pct <= 20 && b.pct > 10);
+      r.bat.classList.toggle('is-danger', !b.charging && b.pct <= 10);
+    }
+  );
+
   // Trạng thái kết nối + lớp phủ "Đang kết nối lại…" (giữ nguyên số liệu cuối bên dưới)
   // Lần kết nối đầu tiên (chưa từng online) chỉ báo ở thanh trạng thái, chưa phủ mờ;
   // trừ khi nguồn báo hẳn "offline".

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # build.sh — đóng gói server PC thành một thư mục chạy ngay trên máy khác, không cần pip / cài Python (Windows).
 #
-#   packaging/build.sh              # cả hai
-#   packaging/build.sh linux        # dist/ssc-linux/   + dist/ssc-linux-x86_64.tar.gz
-#   packaging/build.sh windows      # dist/ssc-windows/ + dist/ssc-windows-amd64.zip
+#   packaging/build.sh              # cả ba (Linux + macOS + Windows)
+#   packaging/build.sh linux        # dist/ssc-linux/        + dist/ssc-linux-x86_64.tar.gz
+#   packaging/build.sh macos        # dist/ssc-macos-arm64/  + dist/ssc-macos-arm64.tar.gz
+#                                   # dist/ssc-macos-x86_64/ + dist/ssc-macos-x86_64.tar.gz
+#   packaging/build.sh macos-arm64  # chỉ macOS Apple Silicon
+#   packaging/build.sh macos-x86_64 # chỉ macOS Intel
+#   packaging/build.sh windows      # dist/ssc-windows/      + dist/ssc-windows-amd64.zip
 #
-# Chạy trên Linux có python3 + pip. Lần đầu cần mạng (PyPI, python.org); mọi thứ tải về giữ ở packaging/.cache/
-# nên các lần sau build offline. KHÔNG đóng gói adb.
+# Chạy trên Linux / macOS có python3 + pip. Lần đầu cần mạng (PyPI, python.org); mọi thứ tải về giữ ở
+# packaging/.cache/ nên các lần sau build offline. KHÔNG đóng gói adb.
 #
 # Linux:   python3 của máy + lib/ (psutil, wheel abi3)          — xem lock-linux.txt
+# macOS:   python3 của máy + lib/ (psutil, wheel abi3)          — xem lock-macos.txt
 # Windows: Python nhúng chính thức (python.org) + thư viện win_amd64 trong python\Lib\site-packages
 #                                                               — xem lock-windows.txt
 # Mã server / giao diện được chép NGUYÊN VẸN (chỉ bỏ test và __pycache__).
@@ -90,6 +95,32 @@ build_linux() {
   log "Linux: xong — $(du -sh "$out" | cut -f1) ($(du -h "$DIST/ssc-linux-x86_64.tar.gz" | cut -f1) nén)"
 }
 
+# ------------------------------------------------------------------------------------------------ macOS
+build_macos() {  # $1 = arm64 | x86_64
+  local arch=${1:-arm64}
+  local plat_tag=macosx_11_0_arm64
+  [ "$arch" = "x86_64" ] && plat_tag=macosx_10_9_x86_64
+  local out=$DIST/ssc-macos-$arch wheels=$CACHE/wheels-macos-$arch
+  local pym=(--only-binary=:all: --no-deps --platform "$plat_tag" --python-version 3.8 --implementation cp)
+
+  log "macOS ($arch): tải thư viện ($HERE/lock-macos.txt)"
+  pip_ download -q "${pym[@]}" -r "$HERE/lock-macos.txt" -d "$wheels"
+
+  log "macOS ($arch): dựng $out"
+  rm -rf "$out"
+  copy_app "$out"
+  pip_target -q --no-index --find-links "$wheels" "${pym[@]}" --no-compile \
+    --target "$out/lib" -r "$HERE/lock-macos.txt"
+  trim_site "$out/lib"
+  install -m 755 "$HERE/launchers/macos/ssc-server" "$HERE/launchers/macos/ssc-phone" "$out/"
+  cp "$HERE/launchers/macos/README.txt" "$HERE/launchers/ssc-server.conf" "$out/"
+  chmod 755 "$out/tools/android.sh" "$out/tools/android.py"
+  build_info "$out" "python3 của máy (macOS $arch, mọi Python 3 ≥ 3.8)" "$HERE/lock-macos.txt"
+
+  (cd "$DIST" && tar -czf "ssc-macos-$arch.tar.gz" "ssc-macos-$arch")
+  log "macOS ($arch): xong — $(du -sh "$out" | cut -f1) ($(du -h "$DIST/ssc-macos-$arch.tar.gz" | cut -f1) nén)"
+}
+
 # ------------------------------------------------------------------------------------------------ Windows
 build_windows() {
   local out=$DIST/ssc-windows wheels=$CACHE/wheels-win-cp$PY_WIN_NODOT
@@ -131,7 +162,10 @@ build_windows() {
 
 case "${1:-all}" in
   linux) build_linux ;;
+  macos) build_macos arm64; build_macos x86_64 ;;
+  macos-arm64) build_macos arm64 ;;
+  macos-x86_64) build_macos x86_64 ;;
   windows) build_windows ;;
-  all) build_linux; build_windows ;;
-  *) echo "dùng: $0 [linux|windows|all]" >&2; exit 2 ;;
+  all) build_linux; build_macos arm64; build_macos x86_64; build_windows ;;
+  *) echo "dùng: $0 [linux|macos|macos-arm64|macos-x86_64|windows|all]" >&2; exit 2 ;;
 esac

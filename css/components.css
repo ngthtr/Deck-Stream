@@ -1236,6 +1236,7 @@ button.knob__btn:active { background: var(--placeholder); }
   height: 100%;
   object-fit: cover;
 }
+.media__art img[hidden] { display: none; }
 .media__info {
   flex: 1 1 auto;
   min-width: 0;
@@ -1430,6 +1431,19 @@ button.knob__btn:active { background: var(--placeholder); }
   padding: var(--sp-2) var(--sp-3);
   min-height: 0;
   overflow: hidden;
+}
+.typing__pet {
+  flex: none;
+  width: clamp(76px, 28%, 140px);
+  min-width: 0;
+  margin-right: var(--sp-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.typing__petcanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .typing__read {
   flex: none;
@@ -2205,43 +2219,23 @@ button.knob__btn:active { background: var(--placeholder); }
   color: var(--text-2);
   white-space: nowrap;
 }
-/* biểu đồ cột 14 ngày: cột dâng từ đáy (scaleY), hôm nay màu nhấn */
-.aiu__chart {
-  flex: 1 1 auto;
-  min-height: 16px;
-  max-height: calc(var(--vh) * 45);
-  display: flex;
-  align-items: stretch;
-  margin-top: var(--sp-2);
-  border-bottom: 1px solid var(--line);
+.aiu[hidden] { display: none; }
+.aiu__user {
+  flex: none;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.aiu__bar {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-}
-.aiu__bar + .aiu__bar { margin-left: 3px; }
-.aiu__barfill {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 2px 2px 0 0;
-  background: var(--text-2);
-  opacity: .55;
-  transform-origin: 50% 100%;
-  transform: scaleY(0);
-  transition: transform .4s var(--ease);
-}
-.aiu__bar.is-today .aiu__barfill {
-  background: var(--accent);
-  opacity: 1;
-}
+.aiu__user[hidden] { display: none; }
 .aiu__foot {
   flex: none;
   display: flex;
-  margin-top: var(--sp-1);
+  margin-top: auto;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
   font-size: var(--fs-xs);
   color: var(--text-2);
   white-space: nowrap;
@@ -2251,10 +2245,6 @@ button.knob__btn:active { background: var(--placeholder); }
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.aiu__cap {
-  flex: none;
-  margin-left: var(--sp-2);
 }
 .aiu__empty {
   display: none;
@@ -2270,18 +2260,8 @@ button.knob__btn:active { background: var(--placeholder); }
 .aiu.is-empty .aiu__empty { display: flex; }
 @media (max-height: 420px) {
   .aiu__limit,
-  .aiu__rows,
-  .aiu__chart { margin-top: var(--sp-1); }
+  .aiu__rows { margin-top: var(--sp-1); }
   .aiu__rows { line-height: 1.25; }
-}
-@media (orientation: portrait) {
-  .aiu__chart {
-    flex: none;
-    height: clamp(60px, calc(var(--vh) * 10), 120px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .aiu__barfill { transition: none; }
 }
 
 /* ==========================================================================
@@ -2357,7 +2337,7 @@ button.knob__btn:active { background: var(--placeholder); }
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
 .adb__row {
@@ -2474,15 +2454,24 @@ button.knob__btn:active { background: var(--placeholder); }
 .adb__empty-title { font-size: var(--fs-md); color: var(--text); }
 .adb__empty-hint { margin-top: var(--sp-1); font-size: var(--fs-sm); line-height: 1.3; max-width: 32em; }
 
-/* nút lệnh: icon trên, nhãn dưới (3 cột hẹp) */
+/* nút lệnh gọn (lưới 5×3): icon nhỏ phía trên, nhãn ngắn phía dưới */
 .adb__tile {
   flex-direction: column;
+  padding: var(--sp-1);
+  border-radius: calc(var(--radius) * 0.75);
+}
+.adb__tile .icon {
+  width: clamp(16px, calc(var(--vmin) * 4.5), 22px);
+  height: clamp(16px, calc(var(--vmin) * 4.5), 22px);
 }
 .adb__tile .tile__label {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.15;
   text-align: center;
   color: var(--text-2);
 }
+.adb__actions [data-ref="more"] { grid-column: span 2; }
 .adb__tile:disabled { opacity: .35; }
 .adb__tile.is-on .icon { color: var(--accent); }
 .adb__tile.is-on .tile__label { color: var(--text); }

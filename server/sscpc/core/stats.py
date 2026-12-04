@@ -69,6 +69,15 @@ class StatsService:
                         "usedGB": round(du.used / _GIB), "totalGB": round(du.total / _GIB)})
         return res
 
+    def _battery(self):
+        try:
+            b = psutil.sensors_battery()
+        except Exception:
+            return None
+        if not b or b.percent is None:
+            return None
+        return {"pct": max(0, min(100, int(round(b.percent)))), "charging": bool(b.power_plugged)}
+
     def sample(self) -> dict:
         b = self.backend
         now = time.monotonic()
@@ -93,5 +102,6 @@ class StatsService:
             "disk": disk,
             "disks": self._disks(),
             "net": {"downMBps": round(down, 2), "upMBps": round(up, 2)},
+            "battery": self._battery(),
             "uptimeSec": int(time.time() - psutil.boot_time()),
         }

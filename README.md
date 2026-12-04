@@ -12,13 +12,14 @@ mục bất kỳ (có quyền ghi, vd. `C:\Tools\ssc` hoặc `~/ssc`):
 | PC | File | Đã có sẵn bên trong |
 |---|---|---|
 | Windows 10 1809+ / 11 (64-bit) | `ssc-windows-amd64.zip` | Python + mọi thư viện — **không cần cài Python** |
+| macOS Apple Silicon / Intel | `ssc-macos-arm64.tar.gz` / `ssc-macos-x86_64.tar.gz` | mọi thư viện; dùng `python3` có sẵn của máy |
 | Linux x86_64 (Ubuntu, Debian, Fedora…) | `ssc-linux-x86_64.tar.gz` | mọi thư viện; dùng `python3` có sẵn của máy |
 
 **2. Cài adb** — thứ DUY NHẤT phải cài thêm (Google không cho đóng gói kèm):
 
-| Windows (PowerShell / cmd) | Ubuntu / Debian |
-|---|---|
-| `winget install Google.PlatformTools` rồi **mở cửa sổ mới** | `sudo apt install adb` |
+| Windows (PowerShell / cmd) | macOS (Homebrew) | Ubuntu / Debian |
+|---|---|---|
+| `winget install Google.PlatformTools` rồi **mở cửa sổ mới** | `brew install --cask android-platform-tools` | `sudo apt install adb` |
 
 **3. Chuẩn bị điện thoại** (Android, có Chrome):
 - Cài đặt → Thông tin điện thoại → bấm **Số hiệu bản tạo** 7 lần (bật Tuỳ chọn nhà phát triển).
@@ -27,7 +28,7 @@ mục bất kỳ (có quyền ghi, vd. `C:\Tools\ssc` hoặc `~/ssc`):
 
 **4. Chạy server**:
 
-| Windows | Linux |
+| Windows | macOS / Linux |
 |---|---|
 | nháy đúp **`ssc-server.cmd`** | `./ssc-server` |
 
@@ -96,10 +97,10 @@ Lệnh tay khác cho điện thoại (`ssc-phone -h`): `deploy` (giao diện v�
 
 ## Chạy từ mã nguồn (người phát triển)
 
-| | Linux | Windows |
-|---|---|---|
-| Cài | `sudo apt install adb python3-psutil` | `winget install Python.Python.3.12 Google.PlatformTools`<br>`py -m pip install -r server\requirements-windows.txt` |
-| Chạy | `python3 server/ssc_server.py --adb` | `py server\ssc_server.py --adb` |
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Cài | `sudo apt install adb python3-psutil` | `brew install --cask android-platform-tools`<br>`python3 -m pip install -r server/requirements-macos.txt` | `winget install Python.Python.3.12 Google.PlatformTools`<br>`py -m pip install -r server\requirements-windows.txt` |
+| Chạy | `python3 server/ssc_server.py --adb` | `python3 server/ssc_server.py --adb` | `py server\ssc_server.py --adb` |
 
 Thư viện D-Bus (jeepney) nằm sẵn trong `server/vendor/`. Sửa giao diện → server tự chép lại lên điện thoại lần nối
 sau (so mã băm), hoặc `python3 tools/android.py push` rồi tải lại trang. Tạo bản đóng gói: `packaging/build.sh`
@@ -232,7 +233,7 @@ server/sscpc/platform/
   base.py                         interface backend + mặc định "unsupported"
   linux/                          pactl, MPRIS / logind (D-Bus qua jeepney), evdev, parec, sysfs
   windows/                        Core Audio, GSMTC (WinRT), WMI / DDC/CI, hook bàn phím, WASAPI loopback
-  macos/                          khung sẵn: số liệu máy (psutil) chạy được, còn lại "unsupported"
+  macos/                          CoreAudio, DisplayServices, AppleScript, IOHID / ioreg, CGEventTap, Process Tap
 server/vendor/                    thư viện Python thuần kèm sẵn (jeepney) — xem server/vendor/README.md
 server/tests/                     unittest (chỉ thư viện chuẩn)
 tools/android.py                  lệnh tay cho điện thoại (ssc-phone trong bản đóng gói)
