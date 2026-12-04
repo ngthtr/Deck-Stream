@@ -1,33 +1,37 @@
 Màn hình phụ điều khiển PC — bản đóng gói cho Linux (x86_64)
 ================================================================
 
-Chạy ngay, không cần pip. Thư viện Python bên thứ ba (psutil) nằm trong lib/.
+Mọi thư viện đã nằm sẵn (lib/, server/vendor/). Máy cần: python3 (desktop Linux nào cũng có) và adb.
 
-Máy cần có sẵn (Ubuntu / Debian / Fedora desktop thường đã có):
-  - python3 (đã thử với 3.12)
-  - python3-dbus   → nhạc / video (MPRIS), độ sáng màn rời. Thiếu thì riêng phần đó báo "không hỗ trợ".
-  - pactl, parec, loginctl, xdg-open (PulseAudio / PipeWire, systemd) — có sẵn trên desktop.
-  - adb (KHÔNG đóng gói): sudo apt install adb
+CÀI ĐẶT (một lần)
+  1. sudo apt install adb                      (Fedora: sudo dnf install android-tools)
+  2. Điện thoại: Cài đặt → Thông tin điện thoại → bấm "Số hiệu bản tạo" 7 lần;
+     Tuỳ chọn nhà phát triển → bật "Gỡ lỗi USB"; cắm dây, bấm "Cho phép" trên điện thoại.
 
-Đếm tốc độ gõ phím (một lần):
-  sudo usermod -aG input $USER && sudo reboot
+CHẠY (mỗi lần dùng)
+  ./ssc-server
+  → tự chép giao diện lên điện thoại, mở trang trong Chrome, tự nối lại khi rút / cắm dây. Ctrl+C để dừng.
 
-Chạy server:
-  ./ssc-server --adb <SERIAL> --weather "Ho Chi Minh"
-  ./ssc-server -h                  # mọi tuỳ chọn
+TUỲ CHỈNH: sửa ssc-server.conf (thời tiết, chọn điện thoại khi có nhiều máy, …). Mọi tuỳ chọn: ./ssc-server -h
 
-Đẩy giao diện lên điện thoại / mở trang nối PC (cần adb):
-  export ANDROID_SERIAL=<SERIAL>
-  tools/android.sh deploy          # lần đầu
-  tools/android.sh pc              # hằng ngày, sau khi chạy ./ssc-server
+TUỲ CHỌN THÊM
+  - Số Copilot thời gian thực:  sudo apt install gh && gh auth login   (tài khoản có Copilot)
+  - % hạn mức Claude Code:      python3 tools/claude-statusline.py --install   (chạy lại nếu di chuyển thư mục này)
+  - Đếm tốc độ gõ phím:         sudo usermod -aG input $USER && sudo reboot
+  - Độ sáng màn rời:            sudo apt install ddcutil
 
-% hạn mức Claude cho trang AI (một lần, ghi statusLine vào ~/.claude/settings.json):
-  python3 tools/claude-statusline.py --install
+SỰ CỐ
+  - "no permissions (missing udev rules?)": sudo apt install android-sdk-platform-tools-common, rút ra cắm lại
+  - "unauthorized": mở khoá điện thoại, bấm Cho phép ở hộp thoại gỡ lỗi USB
+  - nhiều điện thoại: ghi --adb SERIAL vào ssc-server.conf (SERIAL: adb devices)
+  - lệnh tay cho điện thoại: ./ssc-phone -h  (vd. ./ssc-phone pc mở lại trang)
+
+Hướng dẫn đầy đủ (Wi-Fi, từng trang, …): https://github.com/ngthtr/Deck-Stream#readme
 
 Thư mục:
-  ssc-server        lệnh chạy server
-  lib/              thư viện Python đóng gói sẵn
-  server/           mã server
-  tools/            android.sh (đẩy giao diện lên điện thoại), claude-statusline.py
-  index.html, css/, js/, assets/   giao diện (android.sh deploy chép lên điện thoại)
-  BUILD.txt         phiên bản mã + thư viện của bản đóng gói này
+  ssc-server, ssc-server.conf   chạy server + tuỳ chọn của nó
+  ssc-phone                     lệnh tay cho điện thoại
+  lib/, server/                 thư viện + mã server
+  tools/                        android.py, claude-statusline.py
+  index.html, css/, js/, assets/  giao diện (server tự chép lên điện thoại)
+  BUILD.txt                     phiên bản mã + thư viện

@@ -1,34 +1,43 @@
 Màn hình phụ điều khiển PC — bản đóng gói cho Windows 10 1809+ / 11 (64-bit)
 ==============================================================================
 
-Chạy ngay, không cần cài Python hay pip: Python nhúng và mọi thư viện nằm trong python\.
-Giải nén vào một thư mục bạn có quyền ghi (vd. C:\Tools\ssc) — comtypes cần ghi cache vào đó.
+Python và mọi thư viện đã nằm sẵn trong python\ — KHÔNG cần cài Python. Chỉ cần cài adb.
+Giải nén vào một thư mục bạn có quyền ghi (vd. C:\Tools\ssc).
 
-Máy cần có:
-  - adb (KHÔNG đóng gói): winget install Google.PlatformTools   (hoặc tải platform-tools, thêm vào PATH)
-  - Git Bash — chỉ để chạy tools\android.sh (đẩy giao diện lên điện thoại / mở trang nối PC)
-  - Tuỳ chọn: LibreHardwareMonitor đang chạy → hiện nhiệt độ CPU
+CÀI ĐẶT (một lần)
+  1. Mở PowerShell:  winget install Google.PlatformTools     rồi đóng cửa sổ đó.
+  2. Điện thoại: Cài đặt → Thông tin điện thoại → bấm "Số hiệu bản tạo" 7 lần;
+     Tuỳ chọn nhà phát triển → bật "Gỡ lỗi USB"; cắm dây, bấm "Cho phép" trên điện thoại.
 
-Chạy server (cmd hoặc PowerShell):
-  ssc-server.cmd --adb <SERIAL> --weather "Ho Chi Minh"
-  ssc-server.cmd -h                  :: mọi tuỳ chọn
+CHẠY (mỗi lần dùng)
+  Nháy đúp ssc-server.cmd
+  → tự chép giao diện lên điện thoại, mở trang trong Chrome, tự nối lại khi rút / cắm dây.
+  Giữ cửa sổ mở trong lúc dùng; Ctrl+C hoặc đóng cửa sổ để dừng.
 
-Đẩy giao diện lên điện thoại / mở trang nối PC (Git Bash, cần adb):
-  export ANDROID_SERIAL=<SERIAL>
-  tools/android.sh deploy            # lần đầu
-  tools/android.sh pc                # hằng ngày, sau khi chạy ssc-server.cmd
+TUỲ CHỈNH: sửa ssc-server.conf bằng Notepad (thời tiết, chọn điện thoại khi có nhiều máy, …).
+  Mọi tuỳ chọn: ssc-server.cmd -h
 
-% hạn mức Claude cho trang AI (một lần, ghi statusLine vào %USERPROFILE%\.claude\settings.json):
-  claude-statusline.cmd --install
-  (đã cài thì đừng di chuyển thư mục này; nếu có di chuyển thì chạy lại lệnh trên)
+TUỲ CHỌN THÊM
+  - Số Copilot thời gian thực:  winget install GitHub.cli  rồi  gh auth login   (tài khoản có Copilot)
+  - % hạn mức Claude Code:      claude-statusline.cmd --install   (chạy lại nếu di chuyển thư mục này)
+  - Nhiệt độ CPU:               chạy LibreHardwareMonitor
 
-Phím gõ vào cửa sổ chạy quyền Administrator không được đếm, trừ khi server cũng chạy quyền Administrator.
+SỰ CỐ
+  - "Windows protected your PC": More info → Run anyway
+    (hoặc trước khi giải nén: chuột phải file .zip → Properties → Unblock)
+  - "'adb' is not recognized": cài adb (bước 1), rồi mở lại ssc-server.cmd
+  - "unauthorized": mở khoá điện thoại, bấm Cho phép ở hộp thoại gỡ lỗi USB
+  - nhiều điện thoại: ghi --adb SERIAL vào ssc-server.conf (SERIAL: adb devices)
+  - lệnh tay cho điện thoại: ssc-phone.cmd -h  (vd. ssc-phone.cmd pc mở lại trang)
+  - phím gõ vào cửa sổ chạy quyền Administrator không được đếm (trừ khi server cũng chạy quyền Administrator)
+
+Hướng dẫn đầy đủ (Wi-Fi, từng trang, …): https://github.com/ngthtr/Deck-Stream#readme
 
 Thư mục:
-  ssc-server.cmd         lệnh chạy server
-  claude-statusline.cmd  cài / gỡ statusline cho Claude Code
-  python\                Python nhúng + thư viện (python\Lib\site-packages)
-  server\                mã server
-  tools\                 android.sh, claude-statusline.py
-  index.html, css\, js\, assets\   giao diện (android.sh deploy chép lên điện thoại)
-  BUILD.txt              phiên bản mã + Python + thư viện của bản đóng gói này
+  ssc-server.cmd, ssc-server.conf   chạy server + tuỳ chọn của nó
+  ssc-phone.cmd                     lệnh tay cho điện thoại
+  claude-statusline.cmd             cài / gỡ statusline cho Claude Code
+  python\                           Python nhúng + thư viện
+  server\, tools\                   mã server, android.py, claude-statusline.py
+  index.html, css\, js\, assets\     giao diện (server tự chép lên điện thoại)
+  BUILD.txt                         phiên bản mã + Python + thư viện

@@ -2,18 +2,19 @@
 """ssc_server.py — server trên PC cho "Màn hình phụ điều khiển PC".
 
 Nói chuyện với giao diện trên điện thoại qua WebSocket, đúng định dạng docs/protocol.md.
-Linux: chỉ thư viện chuẩn + psutil (+ dbus-python — Ubuntu có sẵn), không cần pip.
+Linux: chỉ thư viện chuẩn + psutil, không cần pip (D-Bus qua jeepney, Python thuần, kèm sẵn trong server/vendor).
 Windows: py -m pip install -r server/requirements-windows.txt (thiếu gói nào thì riêng phần đó "unsupported").
 
 Cấu trúc: sscpc/core = logic điều khiển chung; sscpc/platform/<linux|macos|windows> = phần gọi
 hệ điều hành, tự chọn theo máy đang chạy (ép bằng --platform).
 
-    python3 server/ssc_server.py --adb U26C00091          # USB: tự `adb reverse` cổng 8765
+    python3 server/ssc_server.py --adb                    # điện thoại duy nhất đang nối: tự lo mọi thứ (phone.py)
+    python3 server/ssc_server.py --adb U26C00091          # chọn máy theo SERIAL
     python3 server/ssc_server.py --adb U26C00091 --dry-run # thử: không khóa máy / mở app thật
     python3 server/ssc_server.py --weather "Ha Noi"        # thêm thời tiết (Open-Meteo)
 
-Trên điện thoại mở: http://127.0.0.1:8080/index.html?source=ws&url=ws://127.0.0.1:8765
-(hoặc `tools/android.sh pc`). Ctrl+C để dừng (tự gỡ adb reverse).
+Với --adb, server tự chép giao diện lên điện thoại và mở trang (không cần tools/android.py).
+Ctrl+C để dừng (tự gỡ adb reverse).
 """
 import argparse
 import asyncio
@@ -41,7 +42,11 @@ def parse_args(argv=None):
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--name", help="tên máy hiện trên điện thoại (mặc định: hostname)")
     p.add_argument("--adb", nargs="?", const="", metavar="SERIAL",
-                   help="tự `adb reverse` cổng cho điện thoại cắm USB (gỡ khi thoát)")
+                   help="dùng điện thoại nối qua adb làm màn hình phụ: tự adb reverse, chép giao diện, bật web server "
+                        "trên điện thoại, mở trang; tự làm lại khi điện thoại nối lại / khởi động lại. Không ghi "
+                        "SERIAL = máy duy nhất đang nối (hoặc $ANDROID_SERIAL)")
+    p.add_argument("--no-deploy", action="store_true",
+                   help="với --adb: chỉ adb reverse, không tự chép giao diện / mở trang (dùng tools/android.py)")
     p.add_argument("--dry-run", action="store_true", help="không thực hiện khóa máy / mở app (chỉ ghi log)")
     p.add_argument("--weather", metavar="CITY",
                    help='thời tiết cho thành phố này (Open-Meteo, không cần API key), vd. --weather "Ha Noi"')
@@ -65,15 +70,39 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
+CONF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ssc-server.conf")
+
+
+def read_conf(path=CONF):
+    """ssc-server.conf (cạnh index.html) → danh sách tham số; dùng khi chạy KHÔNG kèm tham số (nháy đúp launcher).
+    Mỗi dòng một tuỳ chọn, "--tuỳ-chọn giá trị có dấu cách" (tách ở dấu cách ĐẦU TIÊN); dòng trống / "#" bỏ qua.
+    Không có file → [] (chạy như không tham số)."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.strip()
+        if ln and not ln.startswith("#"):
+            out.extend(ln.split(None, 1))
+    return out
+
+
 if __name__ == "__main__":
     for _s in (sys.stdout, sys.stderr):  # log tiếng Việt không lỗi khi console / file không phải UTF-8 (Windows)
         try:
             _s.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    a = parse_args()
+    argv = sys.argv[1:]
+    conf = not argv and read_conf()
+    a = parse_args(conf or argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(name)-10s %(message)s", datefmt="%H:%M:%S")
+    if conf:
+        logging.getLogger("ssc").info("Tuỳ chọn từ %s: %s", CONF, " ".join(conf))
     try:
         asyncio.run(run(a, load_platform(a.platform)))
     except KeyboardInterrupt:

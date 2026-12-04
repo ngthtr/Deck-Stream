@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 packaging/dist/
 packaging/.cache/
+/ssc-server.conf

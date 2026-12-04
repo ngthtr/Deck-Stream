@@ -1,0 +1,4 @@
+#!/bin/sh
+# ssc-phone — lệnh tay cho điện thoại (thường không cần: ssc-server --adb tự lo). ./ssc-phone -h
+D=$(cd "$(dirname "$0")" && pwd)
+PYTHONPATH="$D/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 "$D/tools/android.py" "$@"

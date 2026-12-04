@@ -6,6 +6,9 @@ import signal
 import subprocess
 
 from .hub import Hub
+from .phone import PhoneLink
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # giao diện
 
 log = logging.getLogger("ssc")
 
@@ -41,20 +44,17 @@ async def run(args, platform):
              platform.name, "  [dry-run]" if args.dry_run else "")
 
     serial = None
+    coros = list(hub.background_tasks())
     if args.adb is not None:
+        # điện thoại làm màn hình phụ: adb reverse + chép giao diện + bật web server + mở trang, và làm lại mỗi khi
+        # điện thoại nối lại / khởi động lại (phone.py). --no-deploy: chỉ adb reverse.
         serial = args.adb or os.environ.get("ANDROID_SERIAL") or None
-        err = adb_reverse(serial, args.port)
-        if err:
-            log.error("adb reverse lỗi: %s", err)
-        else:
-            log.info("adb reverse tcp:%d → PC (%s)", args.port, serial or "máy duy nhất")
-            log.info("Trên điện thoại mở: http://127.0.0.1:8080/index.html?source=ws&url=ws://127.0.0.1:%d",
-                     args.port)
+        coros.append(PhoneLink(ROOT, serial, args.port, manage_ui=not getattr(args, "no_deploy", False)).watch())
 
     stop = asyncio.Event()
     _on_stop_signal(asyncio.get_running_loop(), stop)
 
-    tasks = [asyncio.create_task(c) for c in hub.background_tasks()]
+    tasks = [asyncio.create_task(c) for c in coros]
     try:
         await stop.wait()
     finally:

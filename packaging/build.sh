@@ -28,7 +28,7 @@ PY_WIN_NODOT=${PY_WIN_TAG/./}     # 313
 
 LINUX_PLATFORMS=(manylinux_2_17_x86_64 manylinux2014_x86_64 manylinux_2_12_x86_64 manylinux2010_x86_64)
 
-APP_FILES=(server tools/android.sh tools/android tools/claude-statusline.py tools/matrix.html
+APP_FILES=(server tools/android.py tools/android.sh tools/android tools/claude-statusline.py tools/matrix.html
            index.html manifest.webmanifest css js assets)
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -81,9 +81,9 @@ build_linux() {
   pip_target -q --no-index --find-links "$wheels" --only-binary=:all: --no-deps --no-compile "${plat[@]}" \
     --python-version 3.8 --implementation cp --target "$out/lib" -r "$HERE/lock-linux.txt"
   trim_site "$out/lib"
-  install -m 755 "$HERE/launchers/linux/ssc-server" "$out/ssc-server"
-  cp "$HERE/launchers/linux/README.txt" "$out/"
-  chmod 755 "$out/tools/android.sh"
+  install -m 755 "$HERE/launchers/linux/ssc-server" "$HERE/launchers/linux/ssc-phone" "$out/"
+  cp "$HERE/launchers/linux/README.txt" "$HERE/launchers/ssc-server.conf" "$out/"
+  chmod 755 "$out/tools/android.sh" "$out/tools/android.py"
   build_info "$out" "python3 của máy (đã thử 3.12)" "$HERE/lock-linux.txt"
 
   (cd "$DIST" && tar -czf ssc-linux-x86_64.tar.gz ssc-linux)
@@ -119,6 +119,7 @@ build_windows() {
   trim_site "$out/python/Lib/site-packages"
   cp "$HERE/launchers/windows/"*.cmd "$out/"
   sed 's/$/\r/' "$HERE/launchers/windows/README.txt" > "$out/README.txt"
+  sed 's/$/\r/' "$HERE/launchers/ssc-server.conf" > "$out/ssc-server.conf"
   for f in "$out"/*.cmd; do sed -i 's/\r$//; s/$/\r/' "$f"; done  # cmd.exe: CRLF
   build_info "$out" "nhúng $PY_WIN (win_amd64) trong python\\" "$HERE/lock-windows.txt"
   sed -i 's/$/\r/' "$out/BUILD.txt"

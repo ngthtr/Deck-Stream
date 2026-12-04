@@ -1,23 +1,109 @@
 # Màn hình phụ điều khiển PC
 
-## Setup
+Biến một điện thoại Android cũ thành màn hình phụ cho PC: số liệu máy (CPU, RAM, GPU, mạng, ổ đĩa), điều khiển nhạc /
+âm lượng / độ sáng, đồng hồ + hẹn giờ, mức dùng AI (Claude Code, GitHub Copilot) và quản lý các máy Android qua adb.
+Điện thoại nối với PC bằng dây USB (hoặc Wi-Fi), giao diện chạy trong Chrome trên điện thoại.
 
-**1. PC** — chọn một cách:
+## Cài đặt nhanh (4 bước)
 
-| | Linux | Windows 10 1809+ / 11 |
+**1. Tải bản đóng gói** ở [Releases](https://github.com/ngthtr/Deck-Stream/releases/latest) rồi giải nén vào một thư
+mục bất kỳ (có quyền ghi, vd. `C:\Tools\ssc` hoặc `~/ssc`):
+
+| PC | File | Đã có sẵn bên trong |
 |---|---|---|
-| Bản đóng gói (không cần pip) | giải nén `ssc-linux-x86_64.tar.gz`<br>`sudo apt install adb` | giải nén `ssc-windows-amd64.zip`<br>`winget install Google.PlatformTools Git.Git` |
-| Từ mã nguồn | `sudo apt install adb python3-psutil python3-dbus` | `winget install Python.Python.3.12 Google.PlatformTools Git.Git`<br>`py -m pip install -r server\requirements-windows.txt` |
+| Windows 10 1809+ / 11 (64-bit) | `ssc-windows-amd64.zip` | Python + mọi thư viện — **không cần cài Python** |
+| Linux x86_64 (Ubuntu, Debian, Fedora…) | `ssc-linux-x86_64.tar.gz` | mọi thư viện; dùng `python3` có sẵn của máy |
 
-Bản đóng gói tạo bằng `packaging/build.sh` (xem `packaging/README.md`). Windows: chạy `tools/android.sh` trong **Git Bash**.
+**2. Cài adb** — thứ DUY NHẤT phải cài thêm (Google không cho đóng gói kèm):
 
-Linux, đếm tốc độ gõ (một lần): `sudo usermod -aG input $USER && sudo reboot`
+| Windows (PowerShell / cmd) | Ubuntu / Debian |
+|---|---|
+| `winget install Google.PlatformTools` rồi **mở cửa sổ mới** | `sudo apt install adb` |
 
-**2. Điện thoại** — bật Gỡ lỗi USB, cắm dây: `adb devices` → lấy SERIAL (Wi-Fi: xem mục dưới).
+**3. Chuẩn bị điện thoại** (Android, có Chrome):
+- Cài đặt → Thông tin điện thoại → bấm **Số hiệu bản tạo** 7 lần (bật Tuỳ chọn nhà phát triển).
+- Tuỳ chọn nhà phát triển → bật **Gỡ lỗi USB**.
+- Cắm dây vào PC, trên điện thoại bấm **Cho phép** (tick "Luôn cho phép máy tính này").
 
-**3. Đẩy giao diện** — `ANDROID_SERIAL=<SERIAL> tools/android.sh deploy`
+**4. Chạy server**:
 
-**4. Chạy** — xem [Chạy hằng ngày](#chạy-hằng-ngày).
+| Windows | Linux |
+|---|---|
+| nháy đúp **`ssc-server.cmd`** | `./ssc-server` |
+
+Xong. Server tự chép giao diện lên điện thoại, bật web server trên máy và mở trang trong Chrome. Giữ cửa sổ server
+mở trong lúc dùng (Ctrl+C để dừng). Rút / cắm lại dây hay điện thoại khởi động lại → server tự nối lại, không cần
+làm gì. Lần sau chỉ cần bước 4.
+
+## Tuỳ chỉnh: `ssc-server.conf`
+
+Chạy không kèm tham số thì server đọc tuỳ chọn trong `ssc-server.conf` (cạnh `ssc-server`), mỗi dòng một tuỳ chọn,
+bỏ dấu `#` để bật. Hay dùng:
+
+```
+--adb                      # điện thoại duy nhất đang nối; nhiều máy: --adb SERIAL (xem bằng: adb devices)
+--weather Ho Chi Minh      # thời tiết (Open-Meteo, không cần tài khoản)
+--name PC làm việc         # tên máy hiện trên điện thoại
+```
+
+Mọi tuỳ chọn: `ssc-server -h` (bảng ở [Tuỳ chọn server](#tuỳ-chọn-server)). Chạy kèm tham số thì file bị bỏ qua.
+
+## Tính năng thêm (tuỳ chọn)
+
+Không làm thì riêng phần đó trống / "không hỗ trợ", phần còn lại vẫn chạy.
+
+| Muốn có | Làm một lần |
+|---|---|
+| Số Copilot đúng thời gian thực | cài [GitHub CLI](https://cli.github.com) (`winget install GitHub.cli` / `sudo apt install gh`), rồi `gh auth login` bằng tài khoản có Copilot — [chi tiết](#trang-3--mức-dùng-ai-chỉ-xem) |
+| % hạn mức Claude Code | Windows `claude-statusline.cmd --install`, Linux `python3 tools/claude-statusline.py --install` — chạy lại nếu di chuyển thư mục |
+| Đếm tốc độ gõ phím (Linux) | `sudo usermod -aG input $USER && sudo reboot` |
+| Nhiệt độ CPU (Windows) | chạy [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) |
+| Độ sáng màn rời (Linux) | `sudo apt install ddcutil` (màn laptop không cần gì) |
+| Không cần dây | xem [Nối qua Wi-Fi](#nối-qua-wi-fi) |
+
+## Nối qua Wi-Fi
+
+PC và điện thoại cùng mạng.
+
+```bash
+# Cách 1: cắm dây một lần
+adb tcpip 5555
+adb connect <IP-điện-thoại>:5555      # rút dây được
+# Cách 2: Android 11+, không cần dây — điện thoại: Gỡ lỗi không dây → Ghép nối bằng mã
+adb pair <IP>:<cổng-ghép-nối>         # nhập mã 6 số
+adb connect <IP>:<cổng-kết-nối>       # cổng hiện ở màn hình Gỡ lỗi không dây
+```
+
+Rồi ghi `--adb <IP-điện-thoại>:5555` vào `ssc-server.conf`: server tự `adb connect` lại khi mất kết nối. Điện thoại
+khởi động lại thì chế độ `adb tcpip` mất, phải cắm dây chạy lại cách 1 (hoặc ghép nối lại với cách 2).
+
+## Khi có sự cố
+
+| Thấy | Làm |
+|---|---|
+| `'adb' is not recognized` / `adb: not found` | cài adb (bước 2); Windows: mở cửa sổ mới sau khi cài |
+| Log server: `Điện thoại …: không thấy` | cắm dây, bật Gỡ lỗi USB, bấm Cho phép trên điện thoại; kiểm tra bằng `adb devices` |
+| `unauthorized` | mở khoá điện thoại, bấm **Cho phép** ở hộp thoại gỡ lỗi USB (không thấy thì rút ra cắm lại) |
+| `more than one device` | ghi `--adb SERIAL` vào `ssc-server.conf` (SERIAL lấy từ `adb devices`) |
+| Linux: `no permissions (missing udev rules?)` | `sudo apt install android-sdk-platform-tools-common`, rút ra cắm lại |
+| Windows: "Windows protected your PC" khi nháy đúp | More info → Run anyway (hoặc chuột phải file .zip → Properties → Unblock trước khi giải nén) |
+| Trang trên điện thoại hiện "Đang kết nối lại…" | server chưa chạy / đã tắt — chạy lại bước 4 |
+| Muốn mở lại trang bằng tay | Windows `ssc-phone.cmd pc`, Linux `./ssc-phone pc` |
+
+Lệnh tay khác cho điện thoại (`ssc-phone -h`): `deploy` (giao diện với dữ liệu giả lập), `push`, `start` / `stop` /
+`status` (web server trên điện thoại), `open "?debug=1"`, `shot ảnh.png` (chụp màn hình điện thoại). Từ mã nguồn:
+`python3 tools/android.py …` (`tools/android.sh` cũ vẫn dùng được).
+
+## Chạy từ mã nguồn (người phát triển)
+
+| | Linux | Windows |
+|---|---|---|
+| Cài | `sudo apt install adb python3-psutil` | `winget install Python.Python.3.12 Google.PlatformTools`<br>`py -m pip install -r server\requirements-windows.txt` |
+| Chạy | `python3 server/ssc_server.py --adb` | `py server\ssc_server.py --adb` |
+
+Thư viện D-Bus (jeepney) nằm sẵn trong `server/vendor/`. Sửa giao diện → server tự chép lại lên điện thoại lần nối
+sau (so mã băm), hoặc `python3 tools/android.py push` rồi tải lại trang. Tạo bản đóng gói: `packaging/build.sh`
+(xem `packaging/README.md`).
 
 ### Ghi chú Windows
 
@@ -31,53 +117,19 @@ Thiếu thư viện nào thì riêng phần đó báo "không hỗ trợ" (bản
 | Độ sáng | WMI (màn laptop) / DDC/CI (màn rời) | — |
 | Khoá máy, mở trình duyệt, chụp màn hình (Win+PrtSc), toàn màn hình (F11), chuông | API có sẵn | — |
 | Tốc độ gõ | Hook bàn phím, chỉ đếm số lần nhấn | — |
-| Nhiệt độ CPU | Đọc từ [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) nếu đang chạy | — |
+| Nhiệt độ CPU | Đọc từ LibreHardwareMonitor nếu đang chạy | — |
 
 Ảnh bìa bài hát chưa hiện được, vì Windows không cấp URL ảnh. Phím gõ vào cửa sổ chạy quyền
 Administrator không được đếm, trừ khi server cũng chạy quyền Administrator.
 
-## Kết nối điện thoại qua Wi-Fi
+## Tuỳ chọn server
 
-PC và điện thoại cùng mạng.
-
-```bash
-# Cách 1: cắm dây một lần
-adb tcpip 5555
-adb connect <IP-điện-thoại>:5555      # rút dây được; SERIAL = <IP-điện-thoại>:5555
-
-# Cách 2: Android 11+, không cần dây — điện thoại: Gỡ lỗi không dây → Ghép nối bằng mã
-adb pair <IP>:<cổng-ghép-nối>         # nhập mã 6 số
-adb connect <IP>:<cổng-kết-nối>       # cổng hiện ở màn hình Gỡ lỗi không dây
-```
-
-Điện thoại khởi động lại / đổi mạng thì chạy lại `adb connect`.
-
-## Chạy hằng ngày
-
-**1. Chạy server trên PC** (Ctrl+C để dừng):
-
-| | Linux | Windows (cmd / PowerShell) |
-|---|---|---|
-| Bản đóng gói | `./ssc-server --adb <SERIAL> --weather "Ho Chi Minh"` | `.\ssc-server.cmd --adb <SERIAL> --weather "Ho Chi Minh"` |
-| Từ mã nguồn | `python3 server/ssc_server.py --adb <SERIAL> --weather "Ho Chi Minh"` | `py server\ssc_server.py --adb <SERIAL> --weather "Ho Chi Minh"` |
-
-**2. Mở trang nối PC trên điện thoại** (bật web server trên điện thoại nếu chưa chạy; Windows: chạy trong Git Bash):
-
-```bash
-ANDROID_SERIAL=<SERIAL> tools/android.sh pc
-```
-
-Sửa code giao diện → `tools/android.sh deploy` lại.
-
-Điện thoại khởi động lại / báo "This site can't be reached" → chạy lại bước 2.
-
-Các lệnh khác của `tools/android.sh`: `start` / `stop` / `status` (web server trên điện thoại),
-`open` (mở trang với dữ liệu giả lập), `push` (chỉ chép code), `shot` (chụp màn hình điện thoại).
-
-Tuỳ chọn server (`python3 server/ssc_server.py -h`):
+`ssc-server -h` (từ mã nguồn: `python3 server/ssc_server.py -h`):
 
 | Tuỳ chọn | |
 |---|---|
+| `--adb [SERIAL]` | điện thoại qua adb làm màn hình phụ: tự `adb reverse`, chép giao diện, bật web server trên điện thoại, mở trang; tự làm lại khi điện thoại nối lại / khởi động lại. Không ghi SERIAL = máy duy nhất đang nối |
+| `--no-deploy` | với `--adb`: chỉ `adb reverse`, không tự chép giao diện / mở trang |
 | `--weather "Ha Noi"` / `--weather-latlon 21.03,105.85` | hiện thời tiết |
 | `--dry-run` | không khoá máy / mở app thật, chỉ ghi log |
 | `--no-lyrics` | không hiện lời bài hát (mặc định bật: gửi tên bài / nghệ sĩ tới lrclib.net, cache ở `~/.cache/ssc/lyrics`) |
@@ -175,12 +227,15 @@ server/sscpc/core/                logic điều khiển CHUNG, không gọi hệ
   system.py timer.py viz.py …     khoá máy (--dry-run), hẹn giờ, phân tích phổ, …
   ai_usage.py                     mức dùng AI (đọc log Claude Code / Copilot CLI, chỉ xem)
   android.py                      thiết bị Android qua adb/fastboot (đa nền tảng, không cần backend riêng)
+  phone.py                        điện thoại làm màn hình phụ (--adb): chép giao diện, web server, mở trang, nối lại
 server/sscpc/platform/
   base.py                         interface backend + mặc định "unsupported"
-  linux/                          pactl, MPRIS (D-Bus), logind/systemd, evdev, parec, sysfs
+  linux/                          pactl, MPRIS / logind (D-Bus qua jeepney), evdev, parec, sysfs
   windows/                        Core Audio, GSMTC (WinRT), WMI / DDC/CI, hook bàn phím, WASAPI loopback
   macos/                          khung sẵn: số liệu máy (psutil) chạy được, còn lại "unsupported"
+server/vendor/                    thư viện Python thuần kèm sẵn (jeepney) — xem server/vendor/README.md
 server/tests/                     unittest (chỉ thư viện chuẩn)
+tools/android.py                  lệnh tay cho điện thoại (ssc-phone trong bản đóng gói)
 ```
 
 `load_platform()` tự chọn theo `sys.platform` và chỉ nạp gói của hệ điều hành đó.
