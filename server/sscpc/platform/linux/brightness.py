@@ -98,12 +98,16 @@ class LinuxBrightness(BrightnessBackend):
         self._read_at = time.monotonic()
 
     def _backlight_set(self, pct):
-        import dbus
+        from ._dbus import Bus, DBusAddress, new_method_call
 
-        mx = int(open(os.path.join(self.dev, "max_brightness")).read()) or 1
-        bus = dbus.SystemBus()
-        sess = bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1/session/auto")
-        dbus.Interface(sess, "org.freedesktop.login1.Session").SetBrightness(
-            "backlight", os.path.basename(self.dev), dbus.UInt32(max(1, round(pct * mx / 100)))
-        )
+        with open(os.path.join(self.dev, "max_brightness")) as f:
+            mx = int(f.read()) or 1
+        sess = DBusAddress("/org/freedesktop/login1/session/auto", bus_name="org.freedesktop.login1",
+                           interface="org.freedesktop.login1.Session")
+        bus = Bus("SYSTEM")  # gọi hiếm (kéo thanh trượt): mở rồi đóng ngay
+        try:
+            bus.call(new_method_call(sess, "SetBrightness", "ssu",
+                                     ("backlight", os.path.basename(self.dev), max(1, round(pct * mx / 100)))))
+        finally:
+            bus.close()
         return None

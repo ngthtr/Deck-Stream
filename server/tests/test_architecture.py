@@ -53,7 +53,7 @@ class ArchitectureTest(unittest.TestCase):
                 "from sscpc.platform import load_platform\n"
                 "Hub(ssc_server.parse_args([]), load_platform('generic'))\n"
                 "bad = [m for m in sys.modules if m.startswith('sscpc.platform.') and m.split('.')[2] in "
-                "('linux', 'macos', 'windows')] + [m for m in ('dbus',) if m in sys.modules]\n"
+                "('linux', 'macos', 'windows')] + [m for m in ('dbus', 'jeepney') if m in sys.modules]\n"
                 "print(bad)\n" % SERVER)
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
         self.assertEqual(out.strip(), "[]")

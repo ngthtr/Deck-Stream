@@ -1,8 +1,8 @@
 """media.py (Linux) — trình phát qua MPRIS (D-Bus), chuẩn chung của Linux desktop:
 Spotify, Firefox, Chrome/Edge (YouTube…), VLC, Rhythmbox… đều đăng ký org.mpris.MediaPlayer2.*
 
-Mọi lời gọi dbus-python chạy trong MỘT luồng riêng (dbus-python không an toàn đa luồng),
-vòng asyncio chỉ đợi kết quả.
+D-Bus qua jeepney (Python thuần, kèm trong server/vendor — xem _dbus.py). Mọi lời gọi chạy trong MỘT luồng
+riêng (kết nối blocking không an toàn đa luồng), vòng asyncio chỉ đợi kết quả.
 """
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -41,73 +41,87 @@ def normalize(bus, ident, status, md, pos, shuffle, loop):
 class MprisMedia(MediaBackend):
     def __init__(self):
         self._ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dbus")
-        self._bus = None
+        self._b = None
 
     # ------------------------------------------------------------ phần chạy trong luồng dbus
-    def _dbus(self):
-        if self._bus is None:
-            import dbus
+    def _bus(self):
+        if self._b is None:
+            from ._dbus import Bus
 
-            self._bus = dbus.SessionBus()
-        return self._bus
+            self._b = Bus("SESSION")
+        return self._b
+
+    @staticmethod
+    def _addr(name, iface):
+        from ._dbus import DBusAddress
+
+        return DBusAddress("/org/mpris/MediaPlayer2", bus_name=name, interface=iface)
 
     def _player_names(self):
-        return sorted(n for n in self._dbus().list_names() if str(n).startswith(ROOT + "."))
+        from ._dbus import message_bus
 
-    def _iface(self, name, iface):
-        import dbus
+        return sorted(n for n in self._bus().call(message_bus.ListNames())[0] if str(n).startswith(ROOT + "."))
 
-        return dbus.Interface(self._dbus().get_object(name, "/org/mpris/MediaPlayer2"), iface)
+    def _props(self, name):
+        """Mọi thuộc tính của Player (variant đã gỡ). GetAll lỗi (vài trình phát lỗi ở một thuộc tính) → hỏi từng cái;
+        Shuffle / LoopStatus / Position là TUỲ CHỌN (trình duyệt thường không có) → vắng mặt."""
+        from ._dbus import DBusErrorResponse, Properties
+
+        props = Properties(self._addr(name, PLAYER))
+        try:
+            return {k: v[1] for k, v in self._bus().call(props.get_all())[0].items()}
+        except DBusErrorResponse:
+            out = {}
+            for k in ("PlaybackStatus", "Metadata", "Position", "Shuffle", "LoopStatus"):
+                try:
+                    out[k] = self._bus().call(props.get(k))[0][1]
+                except DBusErrorResponse:
+                    pass
+            return out
 
     def _scan(self):
+        from ._dbus import Properties
+
         players = []
         for n in self._player_names():
             try:
-                props = self._iface(n, "org.freedesktop.DBus.Properties")
-                ident = str(props.Get(ROOT, "Identity"))
-                status = str(props.Get(PLAYER, "PlaybackStatus"))
-                md = props.Get(PLAYER, "Metadata")
-                try:
-                    pos = int(props.Get(PLAYER, "Position")) / 1e6
-                except Exception:
-                    pos = 0.0
-                # Shuffle / LoopStatus là thuộc tính TUỲ CHỌN của MPRIS (trình duyệt thường không có) → None
-                try:
-                    shuffle = bool(props.Get(PLAYER, "Shuffle"))
-                except Exception:
-                    shuffle = None
-                try:
-                    loop = _LOOP.get(str(props.Get(PLAYER, "LoopStatus")))
-                except Exception:
-                    loop = None
-                players.append(normalize(n, ident, status, md, pos, shuffle, loop))
+                ident = str(self._bus().call(Properties(self._addr(n, ROOT)).get("Identity"))[0][1])
+                p = self._props(n)
             except Exception:
                 continue  # player vừa thoát / không trả lời
+            md = {k: v[1] for k, v in (p.get("Metadata") or {}).items()}  # a{sv}: mỗi giá trị là (kiểu, giá trị)
+            pos = p.get("Position")
+            players.append(normalize(n, ident, str(p.get("PlaybackStatus", "")), md,
+                                     int(pos) / 1e6 if isinstance(pos, int) else 0.0,
+                                     bool(p["Shuffle"]) if "Shuffle" in p else None,
+                                     _LOOP.get(str(p["LoopStatus"])) if "LoopStatus" in p else None))
         return players
 
     def _control(self, p, action, value):
-        import dbus
+        from ._dbus import Properties, new_method_call
 
-        player = self._iface(p["id"], PLAYER)
+        addr = self._addr(p["id"], PLAYER)
+
+        def call(method, sig=None, args=()):
+            self._bus().call(new_method_call(addr, method, sig, args))
         if action == "playPause":
-            player.PlayPause()
+            call("PlayPause")
         elif action == "next":
-            player.Next()
+            call("Next")
         elif action == "prev":
-            player.Previous()
+            call("Previous")
         elif action == "pause":
-            player.Pause()
+            call("Pause")
         elif action == "seek":
             target = int(value * 1e6)
             if p["_trackid"]:
-                player.SetPosition(dbus.ObjectPath(p["_trackid"]), dbus.Int64(target))
+                call("SetPosition", "ox", (p["_trackid"], target))
             else:
-                player.Seek(dbus.Int64(target - int(p["pos"] * 1e6)))
+                call("Seek", "x", (target - int(p["pos"] * 1e6),))
         elif action == "setShuffle":
-            self._iface(p["id"], "org.freedesktop.DBus.Properties").Set(PLAYER, "Shuffle", dbus.Boolean(value))
+            self._bus().call(Properties(addr).set("Shuffle", "b", bool(value)))
         elif action == "setLoop":
-            self._iface(p["id"], "org.freedesktop.DBus.Properties").Set(PLAYER, "LoopStatus",
-                                                                          dbus.String(_LOOP_BACK[value]))
+            self._bus().call(Properties(addr).set("LoopStatus", "s", _LOOP_BACK[value]))
         else:
             raise ValueError("unknown media action %r" % action)
 
