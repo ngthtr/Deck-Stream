@@ -16,8 +16,8 @@ ALLOWED = {
     "array", "asyncio", "base64", "hashlib", "json", "logging", "math", "os", "signal", "socket",
     "struct", "subprocess", "time", "urllib", "psutil", "numpy", "re", "unicodedata", "shlex", "shutil", "calendar",
 }
-# chỉ dùng cho adb (công cụ đa nền tảng) — không phải lệnh của hệ điều hành
-SUBPROCESS_OK = {"app.py"}
+# chỉ dùng cho công cụ đa nền tảng — không phải lệnh của hệ điều hành: adb (app.py), gh (ai_usage.py)
+SUBPROCESS_OK = {"app.py", "ai_usage.py"}
 
 
 class ArchitectureTest(unittest.TestCase):

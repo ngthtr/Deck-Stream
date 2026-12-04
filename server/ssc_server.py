@@ -53,6 +53,9 @@ def parse_args(argv=None):
                    help="tắt trang Thiết bị Android (mặc định: bật nếu có adb trong PATH)")
     p.add_argument("--no-ai-usage", action="store_true",
                    help="tắt trang AI (không đọc log của Claude Code / Copilot CLI)")
+    p.add_argument("--no-copilot-api", action="store_true",
+                   help="trang AI: không hỏi GitHub hạn mức Copilot (mặc định: hỏi bằng token của gh nếu có, "
+                        "~2 phút/lần khi đang xem; tắt thì chỉ dùng bộ đệm cục bộ, cập nhật khi Copilot khởi động)")
     p.add_argument("--allow-origin", action="append", metavar="ORIGIN",
                    help="thêm Origin được điều khiển thiết bị Android, vd. http://192.168.1.5:8080 "
                         "(mặc định chỉ localhost / 127.0.0.1 / cùng IP với server)")

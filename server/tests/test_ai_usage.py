@@ -46,6 +46,18 @@ def quota_line(ts, eid, used=3028, ent=4000, remaining=24.3, reset="2027-01-01T0
                                                     "resetDate": reset}}}})
 
 
+def cache_text(*entries):
+    """copilot-user-cache.json giả: entries = (ts, entitlement, remaining, reset, unlimited)."""
+    d = {}
+    for i, (ts, ent, rem, reset, unl) in enumerate(entries):
+        d["v1:%d" % i] = {"schemaVersion": 1, "retrievedAt": iso(ts), "response": {
+            "login": "secret-login", "copilot_plan": "business", "quota_reset_date_utc": reset,
+            "quota_snapshots": {"chat": {"entitlement": 0, "unlimited": True},
+                                "premium_interactions": {"entitlement": ent, "quota_remaining": rem,
+                                                         "overage_count": 0, "unlimited": unl}}}}
+    return "// Disposable cache for Copilot user responses, safe to delete.\n// x\n" + json.dumps({"copilotUserCache": d})
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -160,6 +172,26 @@ class SummaryTest(unittest.TestCase):
         self.assertIsNone(ai.claude_window([(NOW - 6 * h, "m", 1, 0, 0, 0)], NOW))
         self.assertIsNone(ai.claude_window([], NOW))
 
+    def test_claude_after_reset(self):
+        h = 3600
+        reset = NOW - h  # phiên 5 giờ thật (statusline) đặt lại 1 giờ trước
+        recs = [(NOW - 3 * h, "m", 10, 0, 0, 0), (NOW - 2 * h, "m", 10, 0, 0, 0),  # phiên cũ
+                (NOW - 20 * 60, "m", 5, 0, 0, 0)]  # dùng tiếp sau giờ đặt lại
+        w = ai.claude_window(recs, NOW, None, reset)  # phiên mới bắt đầu ở lượt đầu tiên sau mốc, không lẫn phiên cũ
+        self.assertEqual((w["start"], w["tokens"], w["requests"]), (int(NOW - 20 * 60), 5, 1))
+        self.assertIsNone(ai.claude_window(recs[:2], NOW, None, reset))  # chưa dùng lại: không có phiên
+
+        def limits():
+            return {"at": int(reset - 60), "fiveHour": {"pct": 0, "resetsAt": None, "expiredAt": int(reset)},
+                    "week": {"pct": 40.0, "resetsAt": int(NOW + 86400)}}
+        c = ai.claude_summary(recs, NOW, limits=limits())
+        self.assertIsNone(c["limits"]["fiveHour"]["pct"])  # đã dùng sau đặt lại: chưa biết, KHÔNG phải 0%
+        self.assertEqual(c["limits"]["week"]["pct"], 40.0)
+        self.assertEqual(c["window"]["tokens"], 5)
+        c = ai.claude_summary(recs[:2], NOW, limits=limits())
+        self.assertEqual(c["limits"]["fiveHour"]["pct"], 0)  # chưa dùng lại: đúng là 0%
+        self.assertIsNone(c["window"])
+
     def test_claude_window_uses_real_reset(self):
         # phiên thật 08:50 → 13:50 (statusline), lần gọi đầu tiên trên máy này 08:52
         h = 3600
@@ -200,6 +232,131 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((q["limit"], q["pct"]), (None, None))
         self.assertIsNone(ai.parse_copilot({"type": "model.model_call_success", "timestamp": iso(NOW), "data": {}}))
 
+    def test_copilot_cache_file(self):
+        jan = "2027-01-01T00:00:00.000Z"
+        pts = ai.parse_copilot_cache(cache_text((NOW - 60, 4000, 3295.1, jan, False),
+                                                (NOW - 50, 0, 0, jan, False),  # tài khoản free: bỏ
+                                                (NOW - 40, 0, 0, jan, True)))
+        self.assertEqual(pts, [(ai.parse_ts(iso(NOW - 60)), ai.QUOTA, 4000, 704.9, ai.parse_ts(jan)),
+                               (ai.parse_ts(iso(NOW - 40)), ai.QUOTA, None, 0.0, ai.parse_ts(jan))])
+        self.assertEqual(ai.parse_copilot_cache("// only comment\n{broken"), [])
+        self.assertEqual(ai.copilot_cache_paths({}, "H")[0], os.path.join("H", ".cache", "copilot", "copilot-user-cache.json"))
+
+    def test_quota_deltas(self):
+        dec, jan = ai.parse_ts("2026-12-01T00:00:00Z"), ai.parse_ts("2027-01-01T00:00:00Z")
+        Q = ai.QUOTA
+        snaps = [(NOW - 9 * 86400, Q, 4000, 3000.0, dec),  # mốc đầu: không có hiệu số
+                 (NOW - 8 * 86400, Q, 4000, 3100.0, dec),  # +100
+                 (NOW - 8 * 86400 + 60, Q, 4000, 3099.6, dec),  # dao động giữa hai nguồn: bỏ
+                 (NOW - 8 * 86400 + 120, Q, 4000, 3100.2, dec),  # chỉ +0.2
+                 (NOW - 3 * 3600, Q, 4000, 0.0, jan),  # sang kỳ mới, chưa dùng
+                 (NOW - 60, Q, 4000, 704.9, jan),  # +704.9
+                 (NOW - 30, Q, None, 0.0, jan)]  # không giới hạn: bỏ
+        self.assertEqual(ai.quota_deltas(snaps), [(NOW - 9 * 86400, NOW - 8 * 86400, 100.0),
+                                                  (NOW - 8 * 86400 + 60, NOW - 8 * 86400 + 120, 0.2),
+                                                  (NOW - 3 * 3600, NOW - 60, 704.9)])
+        cli = [(NOW - 600, "GPT-5", 2.0, 100),  # nằm trong khoảng của hiệu số 704.9 → không tính hai lần
+               (NOW - 86400 - 7200, "GPT-5", 15.0, 100),  # CLI tháng trước, không có bản chụp bao quanh
+               (NOW - 10, "GPT-5", 1.0, 100)]  # sau bản chụp mới nhất → cộng thêm vào "đã dùng"
+        s = ai.copilot_summary(cli, NOW, points=snaps[:-1])
+        self.assertEqual(s["scope"], "account")
+        self.assertEqual((s["today"]["premium"], s["month"]["premium"]), (705.9, 705.9))
+        self.assertEqual(s["week"]["premium"], 720.9)
+        self.assertEqual((s["quota"]["used"], s["quota"]["pct"]), (705.9, 17.6))
+        self.assertEqual(s["days"][-1]["premium"], 705.9)
+        self.assertEqual(s["days"][-2]["premium"], 15.0)
+        self.assertEqual(s["days"][-9]["premium"], 100.2)
+        self.assertEqual(s["today"]["requests"], 2)  # requests / tokens vẫn từ log CLI
+        self.assertEqual(s["lastAt"], int(NOW - 10))
+        # chỉ có bản chụp kỳ trước → như cũ: số theo log CLI
+        s = ai.copilot_summary([(NOW - 600, "GPT-5", 2.0, 100)], NOW, points=snaps[:4])
+        self.assertEqual((s["scope"], s["today"]["premium"], s["quota"]["estimated"]), ("cli", 2.0, True))
+
+    def test_quota_history_persists(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        cache, hist = os.path.join(d, "cache.json"), os.path.join(d, "ssc", "hist.json")
+        jan = "2027-01-01T00:00:00.000Z"
+        with open(cache, "w") as f:
+            f.write(cache_text((NOW - 600, 4000, 4000, jan, False)))
+        h = ai.QuotaHistory([cache], hist)
+        self.assertTrue(h.update(NOW))
+        self.assertFalse(h.update(NOW))  # file không đổi: không đọc lại
+        with open(cache, "w") as f:
+            f.write(cache_text((NOW - 60, 4000, 3900, jan, False)))
+        self.assertTrue(h.update(NOW))
+        h2 = ai.QuotaHistory([os.path.join(d, "none.json")], hist)  # khởi động lại: lịch sử còn
+        h2.update(NOW)
+        self.assertEqual(sorted(p[3] for p in h2.points.values()), [0.0, 100.0])
+        with open(hist) as f:
+            self.assertNotIn("secret-login", f.read())
+
+    def test_copilot_api(self):
+        jan = "2027-01-01T00:00:00.000Z"
+
+        def resp(ent, rem, plan="business"):
+            return {"login": "secret-login", "copilot_plan": plan, "quota_reset_date_utc": jan,
+                    "quota_snapshots": {"premium_interactions": {"entitlement": ent, "quota_remaining": rem,
+                                                                 "overage_count": 0, "unlimited": False}}}
+        tokens = {"free-acc": "gho_free", "work-acc": "gho_work"}
+        answers = {"gho_free": resp(0, 0, "individual"), "gho_work": resp(4000, 2800.5)}
+        calls = []
+
+        def run(args):
+            calls.append(args)
+            if args[:2] == ["auth", "status"]:
+                return ("github.com\n  \u2713 Logged in to github.com account free-acc (keyring)\n"
+                        "  \u2713 Logged in to github.com account work-acc (keyring)\n")
+            return tokens[args[args.index("--user") + 1]] + "\n"
+        api = ai.CopilotApi(gh="gh", run=run, fetch=lambda t: answers[t])
+        self.assertTrue(api.due(NOW, False))
+        self.assertEqual(api.poll(NOW), (NOW, ai.QUOTA, 4000, 1199.5, ai.parse_ts(jan)))  # tài khoản có hạn mức
+        self.assertEqual(api.status, "ok")
+        self.assertFalse(api.due(NOW + 60, True))
+        self.assertTrue(api.due(NOW + ai.API_SEC, True))
+        self.assertFalse(api.due(NOW + ai.API_SEC, False))  # không ai xem: thưa hơn
+        api.rush = True  # vừa mở trang
+        self.assertTrue(api.due(NOW + ai.API_MIN_GAP, False))
+        api.poll(NOW + 100)
+        self.assertEqual(sum(c[:2] == ["auth", "status"] for c in calls), 1)  # danh sách tài khoản: đọc lại mỗi giờ
+        # chỉ có tài khoản free / mạng lỗi / không có gh
+        answers["gho_work"] = resp(0, 0)
+        self.assertIsNone(api.poll(NOW + 200))
+        self.assertEqual(api.status, "no-account")
+
+        def boom(t):
+            raise OSError("offline")
+        api.fetch = boom
+        self.assertIsNone(api.poll(NOW + 300))
+        self.assertEqual(api.status, "error")
+        off = ai.CopilotApi(enabled=False)
+        self.assertFalse(off.due(NOW, True))
+        nogh = ai.CopilotApi(run=run)
+        nogh.gh = None
+        orig = ai.shutil.which
+        ai.shutil.which = lambda name: None
+        try:
+            self.assertIsNone(nogh.poll(NOW))
+        finally:
+            ai.shutil.which = orig
+        self.assertEqual(nogh.status, "no-gh")
+
+    def test_quota_history_live(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        hist = os.path.join(d, "hist.json")
+        jan = ai.parse_ts("2027-01-01T00:00:00Z")
+        h = ai.QuotaHistory([], hist)
+        for i, used in enumerate([100.0, 100.0, 100.0, 100.0, 130.0, 130.0]):
+            h.add_live((NOW + i * 120, ai.QUOTA, 4000, used, jan))
+        # chuỗi số bằng nhau: chỉ giữ điểm đầu + điểm cuối (đã dời tới lần hỏi mới nhất)
+        self.assertEqual(sorted((p[0] - NOW, p[3]) for p in h.points.values()),
+                         [(0, 100.0), (360, 100.0), (480, 130.0), (600, 130.0)])
+        s = ai.copilot_summary([], NOW + 600, points=list(h.points.values()), api="ok")
+        self.assertEqual((s["api"], s["scope"], s["quota"]["used"], s["quota"]["at"]), ("ok", "account", 130.0, int(NOW + 600)))
+        with open(hist) as f:
+            self.assertEqual(len(json.load(f)["points"]), 4)
+
     def test_claude_limits_file(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d)
@@ -210,7 +367,7 @@ class SummaryTest(unittest.TestCase):
                        "seven_day": {"used_percentage": 18, "resets_at": NOW - 1}}, f)
         self.assertEqual(ai.read_claude_limits(path, NOW), {
             "at": int(NOW - 30), "fiveHour": {"pct": 32.4, "resetsAt": int(NOW + 3600)},
-            "week": {"pct": 0, "resetsAt": None}})  # kỳ tuần đã qua giờ đặt lại → về 0
+            "week": {"pct": 0, "resetsAt": None, "expiredAt": int(NOW - 1)}})  # kỳ tuần đã qua giờ đặt lại → về 0
         with open(path, "w") as f:
             f.write("{broken")
         self.assertIsNone(ai.read_claude_limits(path, NOW))
@@ -238,7 +395,10 @@ class ServiceTest(unittest.TestCase):
         hub.ai.claude.roots = [os.path.join(self.dir, "claude", "projects")]
         hub.ai.copilot.roots = [os.path.join(self.dir, "copilot", "session-state")]
         hub.ai.claude_limits = os.path.join(self.dir, "claude-limits.json")
+        hub.ai.quota = ai.QuotaHistory([os.path.join(self.dir, "copilot-user-cache.json")],
+                                       os.path.join(self.dir, "copilot-quota.json"))
         hub.ai.clock = lambda: NOW
+        hub.ai.api = ai.CopilotApi(enabled=False)  # test không gọi gh / mạng
         return hub
 
     def test_build_has_numbers_only(self):

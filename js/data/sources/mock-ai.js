@@ -95,6 +95,8 @@ export function createMockAi(emit, o) {
       },
       copilot: {
         available: true,
+        scope: 'cli', // premium theo log Copilot CLI (server thật: "account" khi có bản chụp hạn mức kỳ này)
+        api: null, // server thật: "ok" khi hỏi được GitHub qua gh (số hạn mức thời gian thực)
         lastAt: copilot.lastAt,
         today: pt(DAYS - 1),
         week: pt(DAYS - 7),

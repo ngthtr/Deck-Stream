@@ -8,6 +8,18 @@ Nguồn: log cục bộ mà hai công cụ tự ghi (đường dẫn giống nha
                   hệ số model; chỉ tính lượt do người dùng gửi — lượt agent tự gọi tiếp không mất phí).
                   sự kiện "model.model_call_success" kèm quotaSnapshots.premium_interactions: hạn mức THẬT
                   của gói (entitlementRequests, usedRequests — tính cả Copilot trong IDE, resetDate).
+                  Bản Copilot mới (runtime native) KHÔNG còn ghi events.jsonl → thêm nguồn dưới.
+  - Hạn mức Copilot của cả tài khoản: ~/.cache/copilot/copilot-user-cache.json — bộ đệm Copilot (CLI / IDE) tự ghi
+                  phản hồi "copilot user" (mỗi token một mục: retrievedAt + quota_snapshots.premium_interactions
+                  {entitlement, quota_remaining, overage_count, unlimited} + quota_reset_date_utc). Chỉ lấy mấy con số
+                  đó (bỏ login, tổ chức, endpoint…). File này chỉ có bản chụp mới nhất → server tự lưu lịch sử
+                  "đã dùng" ra ~/.cache/ssc/copilot-quota.json (kiểm tra mỗi phút, kể cả khi không ai đăng ký)
+                  để tính hôm nay / 7 ngày / biểu đồ bằng hiệu số giữa các bản chụp (mọi client Copilot).
+                  NHƯNG bộ đệm chỉ được ghi khi Copilot (CLI / VS Code) khởi động → dùng cả ngày trong IDE mà số đứng yên.
+  - Hạn mức Copilot thời gian thực (ngoại lệ DUY NHẤT dùng mạng của trang này, tắt bằng --no-copilot-api):
+                  CopilotApi hỏi GET api.github.com/copilot_internal/user (cùng phản hồi với bộ đệm trên) bằng token của
+                  tài khoản gh (GitHub CLI) đã đăng nhập — ~2 phút/lần khi có người xem, ~10 phút/lần khi không. Token
+                  lấy bằng `gh auth token` mỗi lần, không lưu. Không có gh / tài khoản Copilot trả phí → như cũ.
   - Hạn mức Claude (% phiên 5 giờ / % tuần): log không có; Claude Code chỉ đưa nó cho lệnh statusline
                   (stdin: rate_limits.five_hour / seven_day). tools/claude-statusline.py ghi riêng mấy con số
                   đó ra ~/.cache/ssc/claude-limits.json ($XDG_CACHE_HOME) → server đọc file này.
@@ -27,7 +39,10 @@ import json
 import logging
 import os
 import re
+import shutil
+import subprocess
 import time
+import urllib.request
 
 from .ws import WSClosed
 
@@ -39,6 +54,11 @@ SCAN_SEC = 15.0
 WINDOW_SEC = 5 * 3600  # Claude: hạn mức tính theo phiên 5 giờ
 TOP_MODELS = 4
 _READ_CHUNK = 1 << 20
+QUOTA_POLL_SEC = 60.0  # bộ đệm hạn mức Copilot: kiểm tra (stat) mỗi phút để lịch sử đủ dày
+API_SEC = 120.0  # hỏi GitHub hạn mức Copilot khi có điện thoại đang xem trang AI
+API_IDLE_SEC = 600.0  # không ai xem: vẫn hỏi thưa hơn để "hôm nay" / biểu đồ chia đúng ngày
+API_MIN_GAP = 30.0  # vừa mở trang: hỏi ngay nếu lần trước cách ≥ 30 s
+GH_USERS_SEC = 3600.0  # danh sách tài khoản gh: đọc lại mỗi giờ
 
 
 # ------------------------------------------------------------------ tiện ích
@@ -100,7 +120,8 @@ def claude_limits_path(env=None, home=None):
 
 def read_claude_limits(path, now):
     """→ {"at", "fiveHour", "week"} | None (chưa có file: statusline chưa cài / chưa chạy).
-    Mỗi kỳ: {"pct", "resetsAt"}; kỳ đã qua giờ đặt lại → {"pct": 0, "resetsAt": None} (đã về 0)."""
+    Mỗi kỳ: {"pct", "resetsAt"}; kỳ đã qua giờ đặt lại → {"pct": 0, "resetsAt": None, "expiredAt": giờ đặt lại}
+    (đã về 0 — claude_summary đổi pct thành None nếu log có lượt dùng sau giờ đó: số thật chưa biết)."""
     try:
         with open(path, "rb") as f:
             d = json.loads(f.read(1 << 16))
@@ -117,12 +138,35 @@ def read_claude_limits(path, now):
         if not isinstance(pct, (int, float)) or not isinstance(reset, (int, float)):
             return None
         if reset <= now:
-            return {"pct": 0, "resetsAt": None}
+            return {"pct": 0, "resetsAt": None, "expiredAt": int(reset)}
         return {"pct": round(max(0.0, float(pct)), 1), "resetsAt": int(reset)}
 
     at = d.get("at")
     return {"at": int(at) if isinstance(at, (int, float)) else None,
             "fiveHour": period("five_hour"), "week": period("seven_day")}
+
+
+def copilot_cache_paths(env=None, home=None):
+    """Bộ đệm "copilot user" của Copilot (CLI native / IDE). Linux: $XDG_CACHE_HOME/copilot; các đường dẫn
+    macOS / Windows là đoán theo quy ước thư mục cache của hệ điều hành — file nào không có thì bỏ qua."""
+    env = os.environ if env is None else env
+    home = home or os.path.expanduser("~")
+    name = "copilot-user-cache.json"
+    dirs = [env.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), os.path.join(home, ".cache"),
+            os.path.join(home, "Library", "Caches")]
+    if env.get("LOCALAPPDATA"):
+        dirs.append(env["LOCALAPPDATA"])
+    out = []
+    for d in dirs:
+        p = os.path.join(d, "copilot", name)
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def copilot_history_path(env=None, home=None):
+    """Lịch sử "đã dùng" premium request do server tự lưu (cùng thư mục với file của statusline)."""
+    return os.path.join(os.path.dirname(claude_limits_path(env, home)), "copilot-quota.json")
 
 
 def claude_roots(env=None, home=None):
@@ -283,6 +327,236 @@ def parse_copilot_quota(e):
                                       parse_ts(q.get("resetDate")))
 
 
+def parse_copilot_cache(text):
+    """Nội dung copilot-user-cache.json → [bản chụp hạn mức (ts, QUOTA, entitlement|None, used, resetAt)].
+    File mở đầu bằng vài dòng chú thích "//". Chỉ lấy premium_interactions của gói có hạn mức (entitlement > 0)
+    hoặc không giới hạn; tài khoản free (entitlement 0) bị bỏ."""
+    lines = text.split("\n")
+    while lines and lines[0].lstrip().startswith("//"):
+        lines.pop(0)
+    try:
+        d = json.loads("\n".join(lines))
+    except ValueError:
+        return []
+    entries = d.get("copilotUserCache") if isinstance(d, dict) else None
+    out = []
+    for e in (entries.values() if isinstance(entries, dict) else ()):
+        p = premium_snapshot(e.get("response") if isinstance(e, dict) else None,
+                             parse_ts(e.get("retrievedAt")) if isinstance(e, dict) else None)
+        if p:
+            out.append(p)
+    return out
+
+
+def premium_snapshot(resp, ts):
+    """Phản hồi "copilot user" (bộ đệm hoặc API) → bản chụp (ts, QUOTA, entitlement|None, used, resetAt) | None.
+    None = không có premium_interactions / tài khoản free (entitlement 0)."""
+    try:
+        q = (resp.get("quota_snapshots") or {}).get("premium_interactions")
+        if not isinstance(q, dict) or ts is None:
+            return None
+        unlimited = bool(q.get("unlimited"))
+        ent = float(q.get("entitlement") or 0)
+        if not unlimited and ent <= 0:
+            return None
+        used = 0.0 if unlimited else ent - float(q.get("quota_remaining") or 0) + float(q.get("overage_count") or 0)
+        return (ts, QUOTA, None if unlimited else int(ent), round(max(0.0, used), 1),
+                parse_ts(resp.get("quota_reset_date_utc")))
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+class CopilotApi:
+    """Hạn mức Copilot THỜI GIAN THỰC: hỏi GitHub (GET /copilot_internal/user — chính API Copilot dùng) bằng token
+    của các tài khoản gh (GitHub CLI) đã đăng nhập; chọn tài khoản có hạn mức premium lớn nhất.
+
+    Bộ đệm cục bộ chỉ đổi khi Copilot khởi động → dùng Copilot trong IDE cả ngày mà số không đổi; nguồn này lấp chỗ đó.
+    Token lấy bằng `gh auth token` mỗi lần hỏi, chỉ gửi tới api.github.com, không lưu ở đâu. Không có gh / không tài
+    khoản nào có Copilot trả phí → status báo lý do, phần còn lại vẫn dùng bộ đệm cục bộ như cũ.
+    status: None (chưa hỏi / tắt) | "ok" | "no-gh" | "no-account" | "error"."""
+
+    URL = "https://api.github.com/copilot_internal/user"
+    HOST = "github.com"
+
+    def __init__(self, enabled=True, gh=None, fetch=None, run=None):
+        self.enabled = enabled
+        self.gh = gh  # đường dẫn gh; None = tìm trong PATH
+        self.fetch = fetch or self._fetch  # (token) → dict phản hồi
+        self.run = run or self._run  # (args) → stdout + stderr | None (không chạy được)
+        self.status = None
+        self.last = None  # thời điểm hỏi gần nhất (giờ của dịch vụ)
+        self.rush = False  # vừa có người mở trang → hỏi sớm
+        self.users = None
+        self.users_at = None
+
+    def due(self, now, active):
+        if not self.enabled:
+            return False
+        if self.last is None:
+            return True
+        gap = now - self.last
+        return gap >= (API_SEC if active else API_IDLE_SEC) or (self.rush and gap >= API_MIN_GAP)
+
+    def poll(self, now):
+        """Hỏi một lần (chặn: chạy trong luồng riêng) → bản chụp | None."""
+        self.last, self.rush = now, False
+        gh = self.gh or shutil.which("gh")
+        if not gh:
+            self.status = "no-gh"
+            return None
+        self.gh = gh
+        if self.users is None or now - self.users_at >= GH_USERS_SEC:
+            out = self.run(["auth", "status", "--hostname", self.HOST])
+            self.users = list(dict.fromkeys(re.findall(r"Logged in to \S+ (?:account|as) ([\w-]+)", out or ""))) or [None]
+            self.users_at = now
+        best, errors = None, 0
+        for user in self.users:
+            token = (self.run(["auth", "token", "--hostname", self.HOST] + (["--user", user] if user else [])) or "")
+            token = token.strip().split("\n")[0].strip()
+            if not re.match(r"^[\w.-]+$", token):
+                continue  # chưa đăng nhập / gh in lỗi
+            try:
+                p = premium_snapshot(self.fetch(token), now)
+            except (OSError, ValueError) as e:  # mạng lỗi / token hết hạn (HTTPError là OSError)
+                log.debug("Hỏi hạn mức Copilot (%s) lỗi: %s", user or "gh", e)
+                errors += 1
+                continue
+            if p and (best is None or (p[2] is None) or (best[2] is not None and p[2] > best[2])):
+                best = p
+        self.status = "ok" if best else "error" if errors else "no-account"
+        return best
+
+    def _run(self, args):
+        try:
+            r = subprocess.run([self.gh] + args, capture_output=True, text=True, timeout=15,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return (r.stdout or "") + (r.stderr or "")
+
+    def _fetch(self, token):
+        req = urllib.request.Request(self.URL, headers={"Authorization": "token " + token,
+                                                        "Accept": "application/json", "User-Agent": "ssc-server"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read(1 << 20))
+
+
+class QuotaHistory:
+    """Các bản chụp hạn mức Copilot đã thấy (từ bộ đệm + log CLI), lưu ra file để còn sau khi khởi động lại."""
+
+    def __init__(self, cache_paths, path):
+        self.cache_paths = cache_paths
+        self.path = path
+        self.points = {}  # (ts, used) → bản chụp
+        self.mtimes = {}
+        self.loaded = False
+
+    def available(self):
+        return any(os.path.isfile(p) for p in self.cache_paths)
+
+    def _load(self):
+        self.loaded = True
+        try:
+            with open(self.path, "rb") as f:
+                rows = json.loads(f.read(1 << 22)).get("points") or []
+        except (OSError, ValueError, AttributeError):
+            return
+        for row in rows:
+            try:
+                ts, ent, used, reset = row
+                self._add((float(ts), QUOTA, None if ent is None else int(ent), float(used),
+                           None if reset is None else float(reset)))
+            except (TypeError, ValueError):
+                continue
+
+    def _add(self, p):
+        key = (int(p[0]), p[3])
+        if key in self.points:
+            return False
+        self.points[key] = p
+        return True
+
+    def add_live(self, p):
+        """Bản chụp từ API (hỏi đều đặn): số không đổi thì chỉ giữ điểm đầu và điểm cuối của chuỗi bằng nhau
+        (điểm cuối dời tới bây giờ) → file lịch sử chỉ lớn lên khi "đã dùng" thật sự đổi."""
+        if not self.loaded:
+            self._load()
+        same = lambda a: a[2:] == p[2:]  # noqa: E731  (limit, used, resetAt)
+        pts = sorted(self.points.values(), key=lambda r: r[0])
+        if len(pts) >= 2 and same(pts[-1]) and same(pts[-2]) and p[0] > pts[-1][0]:
+            del self.points[(int(pts[-1][0]), pts[-1][3])]
+        if self._add(p):
+            self._save()
+            return True
+        return False
+
+    def update(self, now, extra=()):
+        """Đọc lại bộ đệm nếu đổi, gộp thêm bản chụp từ log CLI (extra); có điểm mới → ghi file."""
+        if not self.loaded:
+            self._load()
+        new = False
+        for path in self.cache_paths:
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            if self.mtimes.get(path) == (st.st_mtime, st.st_size):
+                continue
+            self.mtimes[path] = (st.st_mtime, st.st_size)
+            try:
+                with open(path, "rb") as f:
+                    text = f.read(1 << 22).decode("utf-8", "replace")
+            except OSError:
+                continue
+            for p in parse_copilot_cache(text):
+                new = self._add(p) or new
+        for p in extra:
+            new = self._add(p) or new
+        cutoff = now - KEEP_DAYS * 86400
+        for k in [k for k, p in self.points.items() if p[0] < cutoff]:
+            del self.points[k]
+        if new:
+            self._save()
+        return new
+
+    def _save(self):
+        rows = [[int(p[0]), p[2], p[3], None if p[4] is None else int(p[4])]
+                for p in sorted(self.points.values(), key=lambda p: p[0])]
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"points": rows}, f, separators=(",", ":"))
+            os.replace(tmp, self.path)
+        except OSError as e:
+            log.debug("Không ghi được lịch sử hạn mức Copilot: %s", e)
+
+
+def quota_deltas(snaps):
+    """Bản chụp hạn mức (có giới hạn) → [(từ, đến, premium dùng thêm trong khoảng đó)].
+    Cùng kỳ (cùng resetAt): phần tăng so với mức cao nhất đã thấy (số hơi dao động giữa hai nguồn không bị
+    tính hai lần). Sang kỳ mới: toàn bộ "đã dùng" của kỳ mới. Bản chụp đầu tiên không có mốc để so → bỏ."""
+    out = []
+    prev_reset = top = prev_ts = None
+    for ts, _, limit, used, reset in sorted((s for s in snaps if s[2]), key=lambda s: s[0]):
+        if top is None:
+            pass
+        elif reset == prev_reset:
+            if used > top:
+                out.append((prev_ts, ts, round(used - top, 1)))
+        elif prev_reset is not None and prev_reset <= ts:  # kỳ trước đã đặt lại: dùng từ lúc đặt lại
+            if used > 0:
+                out.append((max(prev_ts, prev_reset), ts, used))
+        else:
+            continue  # bản chụp lạc (kỳ cũ xen giữa) — bỏ
+        prev_ts = ts
+        if reset != prev_reset:
+            prev_reset, top = reset, used
+        else:
+            top = max(top, used)
+    return out
+
+
 # ------------------------------------------------------------------ dựng message
 def _bucket():
     return {"tokens": 0, "requests": 0}
@@ -321,17 +595,21 @@ def claude_summary(records, now, available=True, limits=None):
     out["models"] = _top(models, "tokens")
     times = sorted(r[0] for r in records)
     out["lastAt"] = int(times[-1]) if times else None
+    for p in ((limits or {}).get("fiveHour"), (limits or {}).get("week")):
+        if p and p.get("expiredAt") and out["lastAt"] and out["lastAt"] > p["expiredAt"]:
+            p["pct"] = None  # đã dùng sau giờ đặt lại mà statusline chưa ghi số mới: không phải 0, chưa biết
     h5 = (limits or {}).get("fiveHour") or {}
-    out["window"] = claude_window(records, now, h5.get("resetsAt"))
+    out["window"] = claude_window(records, now, h5.get("resetsAt"), h5.get("expiredAt"))
     return out
 
 
-def claude_window(records, now, reset_at=None):
+def claude_window(records, now, reset_at=None, since=None):
     """Phiên 5 giờ hiện tại → {"start", "end", "tokens", "requests"} | None (đang không có phiên).
 
     reset_at (giờ đặt lại thật, từ statusline) → phiên = [reset_at − 5 giờ, reset_at].
     Không có → ước đoán từ log: phiên bắt đầu ở lần gọi đầu tiên sau khi phiên trước hết hạn. Chỉ gần đúng:
-    log chỉ có máy này (không có claude.ai / máy khác), và giờ bắt đầu thật có thể sớm hơn vài phút."""
+    log chỉ có máy này (không có claude.ai / máy khác), và giờ bắt đầu thật có thể sớm hơn vài phút.
+    since (giờ đặt lại thật của phiên trước, đã qua) → phiên mới chỉ có thể bắt đầu từ đó: bỏ lượt trước mốc này."""
     if reset_at and reset_at > now:
         start = reset_at - WINDOW_SEC
         inside = [r for r in records if start <= r[0] <= now]
@@ -339,7 +617,8 @@ def claude_window(records, now, reset_at=None):
                 "requests": len(inside)}
     start = last = None
     tokens = requests = 0
-    for r in sorted((r for r in records if r[0] >= now - 2 * WINDOW_SEC), key=lambda r: r[0]):
+    floor = max(now - 2 * WINDOW_SEC, since or 0)
+    for r in sorted((r for r in records if r[0] >= floor), key=lambda r: r[0]):
         ts = r[0]
         if start is None or ts >= start + WINDOW_SEC:
             start = ts
@@ -352,9 +631,17 @@ def claude_window(records, now, reset_at=None):
     return {"start": int(start), "end": int(start + WINDOW_SEC), "tokens": tokens, "requests": requests}
 
 
-def copilot_summary(records, now, available=True):
-    """Bản ghi Copilot → phần "copilot" của message aiUsage."""
-    snaps = [r for r in records if r[1] == QUOTA]
+def copilot_summary(records, now, available=True, points=(), api=None):
+    """Bản ghi Copilot (log CLI) + bản chụp hạn mức (points: bộ đệm / lịch sử) → phần "copilot" của aiUsage.
+
+    scope "account": có bản chụp trong kỳ này → premium của cả tài khoản (CLI, IDE, web):
+      - lượt Copilot CLI tính đúng ngày của nó (log có giờ chính xác);
+      - phần còn lại của mỗi khoảng giữa hai bản chụp (hiệu số − phần CLI trong khoảng) tính vào ngày của bản
+        chụp sau (chỉ biết nó xảy ra trong khoảng đó);
+      - "đã dùng" (quota.used, tháng này) = bản chụp mới nhất + lượt CLI sau bản chụp đó.
+    requests / tokens / models vẫn chỉ từ log Copilot CLI. scope "cli": chỉ có log CLI (như cũ).
+    api: trạng thái hỏi GitHub (CopilotApi.status) — "ok" = quota là số thời gian thực."""
+    snaps = [r for r in records if r[1] == QUOTA] + list(points)
     records = [r for r in records if r[1] != QUOTA]
     month0, reset = utc_month_bounds(now)
     today0, week0 = local_day_start(now), local_day_start(now, 6)
@@ -375,13 +662,37 @@ def copilot_summary(records, now, available=True):
     for b in [today, week, month] + list(days.values()) + list(models.values()):
         b["premium"] = round(b["premium"], 2)
     times = [r[0] for r in records]
+    models = _top(models, "premium")
+    quota = copilot_quota(max(snaps, key=lambda r: r[0], default=None), month["premium"], now)
+    scope = "cli"
+    if quota and quota["limit"] and not quota["estimated"]:
+        scope = "account"
+        cli = [(r[0], r[2]) for r in records if r[2] > 0]
+        for ts, used in [(ts, max(0.0, round(used - sum(p for t, p in cli if a < t <= ts), 1)))
+                         for a, ts, used in quota_deltas(snaps)]:
+            if not used:
+                continue
+            for b, start in ((today, today0), (week, week0)):
+                if ts >= start:
+                    b["premium"] += used
+            if ts >= day0:
+                days.setdefault(local_day(ts), new())["premium"] += used
+            times.append(ts)
+        snap_at = max(r[0] for r in snaps if r[2])
+        used = round(quota["used"] + sum(p for t, p in cli if t > snap_at), 1)
+        quota.update(used=used, pct=round(used / quota["limit"] * 100, 1))
+        month["premium"] = used
+        for b in [today, week] + list(days.values()):
+            b["premium"] = round(b["premium"], 2)
     return {
         "available": available,
+        "scope": scope,
+        "api": api,
         "lastAt": int(max(times)) if times else None,
         "today": today, "week": week, "month": month,
         "days": _days(days, now, new),
-        "models": _top(models, "premium"),
-        "quota": copilot_quota(max(snaps, key=lambda r: r[0], default=None), month["premium"], now),
+        "models": models,
+        "quota": quota,
         "resetAt": int(reset),
     }
 
@@ -417,7 +728,8 @@ def _top(models, by):
 
 # ------------------------------------------------------------------ dịch vụ
 class AiUsageService:
-    def __init__(self, hub, enabled=True, claude=None, copilot=None, claude_limits=None, clock=time.time):
+    def __init__(self, hub, enabled=True, claude=None, copilot=None, claude_limits=None, copilot_cache=None,
+                 copilot_history=None, clock=time.time, copilot_api=True):
         self.hub = hub
         self.enabled = enabled
         self.clock = clock
@@ -426,6 +738,9 @@ class AiUsageService:
                               lambda f: f.endswith(".jsonl"), _claude_match, parse_claude)
         self.copilot = LogTail(copilot_roots() if copilot is None else copilot,
                                lambda f: f == "events.jsonl", _copilot_match, parse_copilot)
+        self.quota = QuotaHistory(copilot_cache_paths() if copilot_cache is None else copilot_cache,
+                                  copilot_history_path() if copilot_history is None else copilot_history)
+        self.api = copilot_api if isinstance(copilot_api, CopilotApi) else CopilotApi(enabled=bool(copilot_api))
         self.subs = set()
         self.state = None  # message aiUsage gần nhất
         self._wake = asyncio.Event()
@@ -435,6 +750,7 @@ class AiUsageService:
     def subscribe(self, ws, on):
         if on:
             self.subs.add(ws)
+            self.api.rush = True
             if self.state is not None:
                 asyncio.ensure_future(self._send_to(ws, self.state))
             self._wake.set()
@@ -450,12 +766,28 @@ class AiUsageService:
         now = self.clock()
         self.claude.scan(now)
         self.copilot.scan(now)
+        self.quota.update(now, [r for r in self.copilot.records.values() if r[1] == QUOTA])
+        self._poll_api(now, True)
         return {
             "type": "aiUsage",
             "claude": claude_summary(list(self.claude.records.values()), now, self.claude.available(),
                                      read_claude_limits(self.claude_limits, now)),
-            "copilot": copilot_summary(list(self.copilot.records.values()), now, self.copilot.available()),
+            "copilot": copilot_summary(list(self.copilot.records.values()), now,
+                                       self.copilot.available() or self.quota.available() or self.api.status == "ok",
+                                       list(self.quota.points.values()), self.api.status),
         }
+
+    def _poll_api(self, now, active):
+        if self.api.due(now, active):
+            p = self.api.poll(now)
+            if p:
+                self.quota.add_live(p)
+
+    def idle_update(self):
+        """Không ai xem (chặn — chạy trong luồng riêng): chỉ ghi lại bản chụp hạn mức Copilot."""
+        now = self.clock()
+        self.quota.update(now)
+        self._poll_api(now, False)
 
     async def refresh(self):
         async with self._lock:
@@ -477,9 +809,15 @@ class AiUsageService:
                     await self.refresh()
                 except Exception:
                     log.exception("Đọc mức dùng AI lỗi")
+            else:
+                try:  # không ai xem: chỉ ghi lại bản chụp hạn mức Copilot (stat một file nhỏ mỗi phút + API thưa)
+                    async with self._lock:
+                        await asyncio.get_running_loop().run_in_executor(None, self.idle_update)
+                except Exception:
+                    log.exception("Đọc hạn mức Copilot lỗi")
             self._wake.clear()
             try:
-                await asyncio.wait_for(self._wake.wait(), SCAN_SEC if self.subs else None)
+                await asyncio.wait_for(self._wake.wait(), SCAN_SEC if self.subs else QUOTA_POLL_SEC)
             except asyncio.TimeoutError:
                 pass
 

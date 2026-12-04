@@ -2169,7 +2169,9 @@ button.knob__btn:active { background: var(--placeholder); }
 .aiu__limit.is-unset .aiu__pct { color: var(--text-2); font-size: var(--fs-xs); }
 .aiu__rst {
   flex: none;
+  min-width: 5em; /* "18:50" và "Tue 12:00" cùng một độ rộng → hai thanh hạn mức dài bằng nhau */
   margin-left: var(--sp-2);
+  text-align: right;
   color: var(--text-2);
   font-size: var(--fs-xs);
   white-space: nowrap;

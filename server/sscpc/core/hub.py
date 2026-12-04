@@ -50,7 +50,8 @@ class Hub:
                                       self_serial=(args.adb or os.environ.get("ANDROID_SERIAL") or None)
                                       if getattr(args, "adb", None) is not None else None,
                                       port=args.port)
-        self.ai = AiUsageService(self, enabled=not getattr(args, "no_ai_usage", False))
+        self.ai = AiUsageService(self, enabled=not getattr(args, "no_ai_usage", False),
+                                 copilot_api=not getattr(args, "no_copilot_api", False))
         self.allow_origins = tuple(o.rstrip("/") for o in (getattr(args, "allow_origin", None) or ()))
         self.last_stats = None
 

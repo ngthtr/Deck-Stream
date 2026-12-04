@@ -4,9 +4,13 @@
 //   thanh % hạn mức THẬT của gói:
 //     Claude "5 hours" / "Week": do Claude Code đưa cho statusline → tools/claude-statusline.py lưu lại cho server;
 //                                chưa cài statusline → "no data"
-//     Copilot "Month": quotaSnapshots trong log Copilot CLI (tính cả IDE); bản chụp từ trước kỳ đặt lại → ước tính
+//     Copilot "Month": bản chụp hạn mức của cả tài khoản (PC hỏi GitHub qua gh ~2 phút/lần; không được thì bộ đệm
+//                      Copilot / log CLI — chỉ đổi khi Copilot khởi động → hiện "as of hh:mm" cho biết số tính tới lúc nào);
+//                      bản chụp từ trước kỳ đặt lại → ước tính
+//     Copilot scope "account": premium hôm nay / 7 ngày / từng ngày = hiệu số giữa các bản chụp (mọi client);
+//                              cột phụ = % hạn mức của gói; models chỉ từ log Copilot CLI
 //   3 dòng: hôm nay · 7 ngày · tháng này;  biểu đồ 14 ngày (hôm nay tô sáng);  các model dùng nhiều nhất tháng này
-// PC đọc log cục bộ của hai công cụ (không mạng, không token đăng nhập) và CHỈ khi trang này đang hiển thị
+// PC đọc log cục bộ của hai công cụ (+ hạn mức Copilot từ GitHub, xem trên) và CHỈ khi trang này đang hiển thị
 // (ai.subscribe). Khung DOM dựng MỘT lần; sau đó chỉ cập nhật textContent / transform.
 
 import { ACTION, STATUS } from '../../data/protocol.js';
@@ -112,6 +116,23 @@ const weekday = (() => {
   }
 })();
 
+const STALE_SEC = 10 * 60; // bản chụp hạn mức Copilot cũ hơn → ghi rõ "as of hh:mm"
+const API_HINT = {
+  'no-gh': 'For live numbers install GitHub CLI (gh) on the PC and run: gh auth login',
+  'no-account': 'For live numbers, on the PC run: gh auth login — with the GitHub account that has Copilot',
+  error: 'Could not reach GitHub for live numbers; showing the last snapshot from this PC.',
+};
+
+/** "09:36" (hôm nay) · "Wed 15:26" (ngày khác) */
+function fmtAt(epochSec, nowMs) {
+  const d = new Date(epochSec * 1000);
+  const t = fmtClock(d);
+  return d.toDateString() === new Date(nowMs).toDateString() ? t : weekday(d) + ' ' + t;
+}
+
+const CLAUDE_STALE = 'Claude Code has been used since; the numbers refresh when the Claude Code CLI next ' +
+  'redraws its status line (the IDE extension and claude -p do not run it).';
+
 const NO_STATUSLINE = 'No limit data yet. On the PC run once: python3 tools/claude-statusline.py --install ' +
   '(Claude Code only shares its plan limits with the status line; needs a Pro/Max plan).';
 
@@ -179,14 +200,14 @@ export function mountAi(root, store) {
     setAttr(r[id + 'Chart'], 'aria-label', 'Last 14 days, most ' + fmt(max) + ' per day');
   }
 
-  function setModels(id, models, key, fmt) {
+  function setModels(id, models, key, fmt, prefix, none) {
     const list = (models || []).filter((m) => m[key] > 0);
     let total = 0;
     list.forEach((m) => {
       total += m[key];
     });
     const parts = list.slice(0, 3).map((m) => m.name + ' ' + (total ? Math.round((m[key] / total) * 100) : 0) + '%');
-    setText(r[id + 'Models'], parts.length ? parts.join(' · ') : 'No usage this month');
+    setText(r[id + 'Models'], parts.length ? (prefix || '') + parts.join(' · ') : none || 'No usage this month');
     setAttr(r[id + 'Models'], 'title', list.map((m) => m.name + ': ' + fmt(m[key])).join('\n'));
   }
 
@@ -204,21 +225,29 @@ export function mountAi(root, store) {
     const L = c.limits;
     const h5 = L && L.fiveHour;
     const wk = L && L.week;
+    // statusline chỉ ghi số khi Claude Code (CLI) vẽ lại dòng trạng thái; đã dùng Claude sau đó (extension IDE,
+    // claude -p, máy để lâu…) → số % là của lúc đó, ghi rõ "as of hh:mm"
+    const stale = !!(L && L.at && c.lastAt && c.lastAt - L.at > 120 && nowMs / 1000 - L.at > STALE_SEC);
     if (w && nowMs / 1000 < w.end) {
       const end = h5 && h5.resetsAt ? h5.resetsAt : w.end; // giờ đặt lại thật (từ statusline) nếu có
       setText(r.clBig, fmtTokens(w.tokens));
       setText(r.clUnit, 'tokens');
-      setText(r.clSub, '5-hour window · resets ' + fmtClock(new Date(end * 1000)) + ' · ' + fmtCount(w.requests, 'req'));
+      setText(r.clSub, (stale ? 'Limits as of ' + fmtAt(L.at, nowMs) : '5-hour window · resets ' + fmtClock(new Date(end * 1000))) +
+        ' · ' + fmtCount(w.requests, 'req'));
     } else {
       setText(r.clBig, fmtTokens(c.today.tokens));
       setText(r.clUnit, 'tokens today');
-      setText(r.clSub, 'No active 5-hour window');
+      setText(r.clSub, stale ? 'Limits as of ' + fmtAt(L.at, nowMs) : 'No active 5-hour window');
     }
     // limits có nhưng thiếu một kỳ = kỳ đó chưa bắt đầu / đã đặt lại → 0%
-    const asOf = L ? 'Plan limit as of ' + fmtAgo(L.at, nowMs).replace('active now', 'now') : NO_STATUSLINE;
-    setLimit('clL1', L ? (h5 ? h5.pct : 0) : null, h5 && h5.resetsAt ? fmtClock(new Date(h5.resetsAt * 1000)) : '', asOf);
+    // pct null trong limits = kỳ đã đặt lại và đã dùng tiếp, statusline chưa ghi số mới → "?" (không phải 0%)
+    const asOf = L ? 'Plan limit as of ' + fmtAgo(L.at, nowMs).replace('active now', 'now') +
+      (stale ? '. ' + CLAUDE_STALE : '') : NO_STATUSLINE;
+    setLimit('clL1', L ? (h5 ? h5.pct : 0) : null, h5 && h5.resetsAt ? fmtClock(new Date(h5.resetsAt * 1000)) : '', asOf,
+      L ? '?' : null);
     setLimit('clL2', L ? (wk ? wk.pct : 0) : null,
-      wk && wk.resetsAt ? weekday(new Date(wk.resetsAt * 1000)) + ' ' + fmtClock(new Date(wk.resetsAt * 1000)) : '', asOf);
+      wk && wk.resetsAt ? weekday(new Date(wk.resetsAt * 1000)) + ' ' + fmtClock(new Date(wk.resetsAt * 1000)) : '', asOf,
+      L ? '?' : null);
     [['Today', c.today], ['Week', c.week], ['Month', c.month]].forEach(([k, b]) => {
       setText(r['cl' + k], fmtTokens(b.tokens));
       setText(r['cl' + k + 'N'], fmtCount(b.requests, 'req'));
@@ -228,27 +257,38 @@ export function mountAi(root, store) {
   }
 
   function renderCopilot(p, nowMs) {
-    if (!p.available) return empty('cp', 'No Copilot CLI logs on this PC (~/.copilot/session-state).');
+    if (!p.available) {
+      return empty('cp', 'No Copilot data on this PC (~/.copilot, ~/.cache/copilot). ' + (API_HINT[p.api] || ''));
+    }
     empty('cp', null);
     setText(r.cpLast, fmtAgo(p.lastAt, nowMs));
     const q = p.quota;
     const real = q && !q.estimated; // bản chụp trong kỳ này: số của cả tài khoản (gồm IDE)
+    const account = p.scope === 'account' && q && q.limit; // hôm nay / 7 ngày cũng là số của cả tài khoản
     setText(r.cpBig, fmtPremium(real ? q.used : p.month.premium));
     const reset = 'resets ' + monthDay(new Date(p.resetAt * 1000));
     setText(r.cpUnit, q && q.limit ? '/ ' + q.limit : 'premium req');
-    setText(r.cpSub, (real ? 'All Copilot clients' : 'Copilot CLI only') + ' · ' + reset);
-    setLimit('cpL1', q && q.limit ? q.pct : null, '', !q
-      ? 'No plan limit in the Copilot CLI logs yet — it appears after the next Copilot CLI request.'
+    // số của cả tài khoản nhưng là bản chụp cũ (bộ đệm chỉ đổi khi Copilot khởi động): ghi rõ tính tới lúc nào
+    const stale = real && nowMs / 1000 - q.at > STALE_SEC;
+    setText(r.cpSub, (real ? (stale ? 'As of ' + fmtAt(q.at, nowMs) : 'All Copilot clients') : 'Copilot CLI only') +
+      ' · ' + reset);
+    const hint = p.api === 'ok' ? '' : API_HINT[p.api] || '';
+    setLimit('cpL1', q && q.limit ? q.pct : null, '', (!q
+      ? 'No plan limit on this PC yet — it appears after Copilot (CLI or IDE) next checks the account.'
       : q.estimated
-        ? 'Plan limit from the last Copilot CLI request (' + fmtAgo(q.at, nowMs) + '); usage this month counts Copilot CLI only.'
-        : 'As of the last Copilot CLI request (' + fmtAgo(q.at, nowMs) + '), all Copilot clients.',
+        ? 'Plan limit from before the monthly reset (' + fmtAgo(q.at, nowMs) + '); usage this month counts Copilot CLI only.'
+        : 'Account snapshot ' + fmtAgo(q.at, nowMs).replace('active now', 'just now') + ', all Copilot clients.') +
+      (hint ? '\n' + hint : ''),
       q && !q.limit ? 'unlimited' : 'no data');
     [['Today', p.today], ['Week', p.week], ['Month', p.month]].forEach(([k, b]) => {
       setText(r['cp' + k], fmtPremium(b.premium) + ' PR');
-      setText(r['cp' + k + 'N'], fmtTokens(b.tokens) + ' tokens');
+      setText(r['cp' + k + 'N'], account
+        ? Math.round((b.premium / q.limit) * 1000) / 10 + '% of plan'
+        : fmtTokens(b.tokens) + ' tokens');
     });
     setChart('cp', p.days, 'premium', (v) => fmtPremium(v) + ' premium requests');
-    setModels('cp', p.models, 'premium', (v) => fmtPremium(v) + ' premium requests');
+    setModels('cp', p.models, 'premium', (v) => fmtPremium(v) + ' premium requests',
+      account ? 'CLI: ' : '', account ? 'Models: no Copilot CLI use this month' : '');
   }
 
   function render() {

@@ -83,6 +83,7 @@ Tuỳ chọn server (`python3 server/ssc_server.py -h`):
 | `--no-lyrics` | không hiện lời bài hát (mặc định bật: gửi tên bài / nghệ sĩ tới lrclib.net, cache ở `~/.cache/ssc/lyrics`) |
 | `--no-android` | tắt trang Thiết bị Android (mặc định bật nếu có `adb` trong PATH) |
 | `--no-ai-usage` | tắt trang AI (không đọc log của Claude Code / Copilot CLI) |
+| `--no-copilot-api` | trang AI: không hỏi GitHub hạn mức Copilot (chỉ dùng bộ đệm cục bộ, cập nhật khi Copilot khởi động) |
 | `--allow-origin http://<ip>:8080` | cho trang mở từ địa chỉ khác điều khiển thiết bị Android (mặc định chỉ localhost / cùng IP với server) |
 | `--platform linux\|macos\|windows\|generic` | ép backend hệ điều hành (mặc định tự nhận) |
 | `-v` | log chi tiết |
@@ -90,16 +91,32 @@ Tuỳ chọn server (`python3 server/ssc_server.py -h`):
 ## Trang 3 — Mức dùng AI (chỉ xem)
 
 Mức dùng Claude Code và GitHub Copilot CLI trên chính PC chạy server. Server chỉ đọc log mà hai công cụ tự ghi
-(`~/.claude/projects`, `~/.copilot/session-state`), không gọi mạng, không đọc token đăng nhập, và chỉ gửi các con số
-(không gửi nội dung hội thoại hay đường dẫn). Log chỉ được đọc khi trang này đang hiển thị.
+(`~/.claude/projects`, `~/.copilot/session-state`) và chỉ gửi các con số (không gửi nội dung hội thoại hay đường dẫn).
+Log chỉ được đọc khi trang này đang hiển thị. Ngoại lệ duy nhất dùng mạng: hạn mức Copilot (xem dưới).
 
 - Claude Code: số lớn là token trong phiên 5 giờ hiện tại, kèm giờ đặt lại. Hai thanh "5 hours" / "Week" là % hạn
   mức thật của gói (như lệnh `/usage`). Bên dưới là hôm nay / 7 ngày / tháng này (token + số request), biểu đồ 14
   ngày, và các model dùng nhiều nhất tháng này.
 - Copilot: số lớn là premium request tháng này trên hạn mức của gói, thanh "Month" là %. Cả hai lấy từ bản chụp hạn
-  mức mà Copilot CLI ghi vào log sau mỗi request, nên tính cả Copilot trong VS Code / JetBrains (dòng phụ ghi "All
-  Copilot clients"). Đầu tháng, khi chưa dùng Copilot CLI lần nào, phần "đã dùng" chỉ đếm Copilot CLI (dòng phụ ghi
-  "Copilot CLI only"). Các dòng hôm nay / 7 ngày / tháng và biểu đồ chỉ tính Copilot CLI.
+  mức của cả tài khoản (tính cả VS Code / JetBrains / web — dòng phụ ghi "All Copilot clients"): Copilot tự lưu nó
+  trong `~/.cache/copilot/copilot-user-cache.json` (bản Copilot CLI cũ còn ghi vào log). File đó chỉ giữ bản chụp mới
+  nhất, nên server kiểm tra nó mỗi phút (kể cả khi trang AI không mở) và lưu lịch sử vào
+  `~/.cache/ssc/copilot-quota.json`; hôm nay / 7 ngày / biểu đồ = hiệu số giữa các bản chụp (cột phụ: % của gói).
+  Phần dùng ngoài CLI chỉ biết nằm giữa hai bản chụp, nên được tính vào ngày của bản chụp sau. Chưa có bản chụp nào
+  của kỳ này → chỉ đếm Copilot CLI (dòng phụ ghi "Copilot CLI only"). Model dùng nhiều nhất chỉ lấy từ log CLI.
+- **Số Copilot đúng thời gian thực**: bộ đệm trên chỉ được ghi khi Copilot (CLI hoặc VS Code) *khởi động*, nên dùng
+  Copilot trong IDE cả ngày mà số đứng yên. Vì vậy server hỏi thẳng GitHub (`GET api.github.com/copilot_internal/user`,
+  cùng phản hồi đó) bằng token của GitHub CLI: ~2 phút/lần khi trang AI đang mở, ~10 phút/lần khi không. Cần đăng
+  nhập `gh` bằng **tài khoản có Copilot** (có thể thêm bên cạnh tài khoản đang dùng — server thử mọi tài khoản gh và
+  chọn tài khoản có hạn mức premium lớn nhất):
+
+  ```bash
+  gh auth login        # chọn GitHub.com, đăng nhập tài khoản có Copilot Business / Pro
+  ```
+
+  Token lấy bằng `gh auth token` mỗi lần hỏi, chỉ gửi tới api.github.com, không lưu. Không có gh / không tài khoản nào
+  có Copilot trả phí / mất mạng → dùng bộ đệm cục bộ như trước, và dòng phụ ghi "As of 09:36" (số tính tới lúc nào)
+  thay cho "All Copilot clients". Tắt hẳn bằng `--no-copilot-api`.
 
 Hạn mức của Claude không có trong log, và Claude Code không có lệnh CLI nào in nó ra. Nó chỉ đưa con số này cho
 lệnh statusline. Cài một lần trên PC (ghi `statusLine` vào `~/.claude/settings.json`; không ghi đè nếu bạn đã có
@@ -112,6 +129,12 @@ python3 tools/claude-statusline.py --install     # gỡ: --uninstall
 Script in một dòng trạng thái (`Opus 5.5 · 5h 32% · week 18%`) và chỉ chép hai con số % + giờ đặt lại vào
 `~/.cache/ssc/claude-limits.json` cho server. Số được cập nhật khi có phiên Claude Code đang chạy, và chỉ có với gói
 Claude.ai Pro / Max. Chưa cài thì hai thanh hiện "no data".
+
+- Statusline lưu **đường dẫn tuyệt đối** tới script. Chuyển / đổi tên thư mục dự án thì Claude Code gọi vào đường dẫn cũ,
+  số đứng yên: chạy lại `--install` ở chỗ mới (nó nhận ra statusline cũ của chính nó và ghi đè).
+- Chỉ Claude Code **CLI** chạy statusline (extension IDE và `claude -p` thì không). Đã dùng Claude sau lần ghi cuối
+  → dòng phụ ghi "Limits as of 11:38"; phiên 5 giờ đã đặt lại mà vẫn dùng tiếp → thanh "5 hours" hiện "?" (chưa
+  biết), không phải 0%.
 
 ## Trang 5 — Thiết bị Android
 

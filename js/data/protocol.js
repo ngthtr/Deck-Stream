@@ -159,9 +159,10 @@ export const SEEK_STEP_SEC = 10;
  * }} ClaudeUsage
  * @typedef {{premium:number, requests:number, tokens:number}} CopilotBucket
  * @typedef {{
- *   available:boolean, lastAt:number|null, today:CopilotBucket, week:CopilotBucket, month:CopilotBucket,
+ *   available:boolean, scope:'account'|'cli', api:null|'ok'|'no-gh'|'no-account'|'error', lastAt:number|null,
+ *   today:CopilotBucket, week:CopilotBucket, month:CopilotBucket,
  *   days:(CopilotBucket & {date:string})[], models:(CopilotBucket & {name:string})[],
- *   quota:number|null, resetAt:number
+ *   quota:{limit:number|null, used:number, pct:number|null, at:number, estimated:boolean}|null, resetAt:number
  * }} CopilotUsage
  * @typedef {{type:'aiUsage', claude:ClaudeUsage, copilot:CopilotUsage}} AiUsageMsg   thời điểm: epoch giây
  */
