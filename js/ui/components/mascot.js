@@ -185,7 +185,9 @@ export function deriveMascot(s) {
       caption = s.conn.status === 'connecting' ? 'Looking for PC…' : 'Lost connection to PC';
       break;
     case 'timerDone':
-      caption = "Time's up!";
+      caption = t && t.pomodoro
+        ? t.pomodoro.phase === 'focus' ? 'Focus done — take a break' : "Break's over — back to focus"
+        : "Time's up!";
       break;
     case 'hot':
       caption = 'CPU is hot' + (temp != null ? ': ' + Math.round(temp) + '°C' : '');

@@ -91,6 +91,20 @@ export const CONFIG = Object.freeze({
   timerAddMin: Object.freeze([1, 5, 10]),
   defaultTimerSec: 30 * 60,
 
+  /** Pomodoro (chạy ở PC). Chip khi chưa chạy = các bộ thời lượng (phút); số lượt tập trung trước nghỉ dài. */
+  pomodoro: Object.freeze({
+    presets: Object.freeze([
+      Object.freeze({ focus: 25, short: 5, long: 15 }),
+      Object.freeze({ focus: 50, short: 10, long: 20 }),
+      Object.freeze({ focus: 90, short: 20, long: 30 }),
+    ]),
+    rounds: 4,
+    /** Chip khi đang chạy: cộng thêm (phút); chip thứ ba là "Skip" */
+    addMin: Object.freeze([1, 5]),
+    /** Hết pha thì tự chạy pha kế (đổi được trong menu ⚙) */
+    autoStart: true,
+  }),
+
   /** Màn hình tối khi hẹn giờ: chạm để sáng lại trong ... */
   dimWakeMs: 10000,
 
@@ -108,6 +122,8 @@ export const CONFIG = Object.freeze({
     page: 'ssc.page',
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',
+    pomodoroPreset: 'ssc.pomodoroPreset', // chỉ số bộ thời lượng đang chọn
+    pomodoroAuto: 'ssc.pomodoroAuto', // tự chạy pha kế (cho phiên sau)
     clockOnly: 'ssc.clockOnly',
     mediaExpanded: 'ssc.mediaExpanded',
     birthdays: 'ssc.birthdays', // sinh nhật thêm trên lịch (chỉ lưu trên điện thoại)

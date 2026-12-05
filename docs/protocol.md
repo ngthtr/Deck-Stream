@@ -11,7 +11,7 @@ Hằng số và typedef: `js/data/protocol.js`.
 | `stats` | **mỗi 1 giây** (đồng thời là heartbeat) | `cpu{load %, temp °C\|null, freqGHz?, fanRpm?}`, `ram{usedGB,totalGB}`, `gpu?{name,load %,temp °C,memUsedGB,memTotalGB}` hoặc `null` (= không có GPU rời), `disk?{usedGB,totalGB}` (ổ hệ thống, giữ để tương thích), `disks?[{id,name,mount,usedGB,totalGB}]` (mọi ổ thật, ổ hệ thống đứng đầu; `id` = mount point; bỏ snap/loop, EFI, ổ mạng, ổ < 1 GB — điện thoại hiện cùng lúc mọi ổ, tối đa `CONFIG.diskRowsMax` = 3 dòng, thừa thì chạm ô để xem hết), `net{downMBps,upMBps}`, `uptimeSec`. Trường có `?` là tuỳ chọn: thiếu thì ô hiện "--". |
 | `media` | khi đổi + định kỳ ~5s | `available`; nếu true: `kind` music\|video, `source`, `sources[]`, `title`, `artist`, `artUrl\|null`, `state` playing\|paused\|stopped, `positionSec`, `durationSec`, `shuffle` bool\|null, `loop` none\|playlist\|track\|null (`null` = trình phát không hỗ trợ, vd. trình duyệt → UI hiện nút tua ±10s thay cho Trộn bài/Lặp lại) |
 | `audio` | khi đổi + định kỳ ~10s | `volume` 0–100, `muted`, `brightness` 0–100 hoặc `null` (= không hỗ trợ), `micMuted`, `output` (id), `outputs[{id,name}]` |
-| `timer` | khi đổi + định kỳ ~5s khi đang chạy | `state` idle\|running\|paused\|done, `durationSec`, `remainingSec`, `onDone` bell\|stopMedia, `fadeVolume` |
+| `timer` | khi đổi + định kỳ ~5s khi đang chạy | `state` idle\|running\|paused\|done, `durationSec`, `remainingSec`, `onDone` bell\|stopMedia, `fadeVolume`, `pomodoro` (null = hẹn giờ thường; đang có phiên pomodoro: `{phase: focus\|short\|long, round, rounds, focusSec, shortSec, longSec, autoStart}` — `durationSec` / `remainingSec` là của pha hiện tại; `state` "done" = hết pha, chờ `timer.skip` khi `autoStart` false). Server cũ không gửi trường này = không có pomodoro |
 | `weather` | khi có số liệu mới (~15 phút/lần); kèm trong snapshot khi kết nối | `place`, `tempC`, `code` (mã WMO), `desc`, `icon` sun\|moon\|cloud-sun\|cloud-moon\|cloud\|fog\|drizzle\|rain\|snow\|storm, `isDay`, `hiC`, `loC`, `humidity`, `updatedAt` (epoch giây). Không bắt buộc: không có / cũ quá 3 giờ → điện thoại ẩn dòng thời tiết |
 | `lyrics` | khi bài đổi (rỗng ngay, rồi kết quả tra cứu sau ~0.3–3s); kèm trong snapshot khi kết nối | `title`, `source` (bài + nguồn phát mà lời thuộc về — UI chỉ hiện khi khớp `media.title` / `media.source`), `lines[[giây, "câu"], …]` theo thời gian (câu rỗng = nhạc dạo). `lines` rỗng = không có lời → UI ẩn dòng lời. Server tra LRCLIB (chỉ lời có mốc thời gian), tắt bằng `--no-lyrics`. Không bắt buộc |
 | `keys`  | khi đăng ký / trạng thái đổi; rồi mỗi 50 ms **có** phím nhấn — **chỉ** tới client đã gửi `keys.subscribe true` | `{available, error, devices}` (`error`: `"no-access"` \| `"no-keyboard"` \| `"unsupported"` — hệ điều hành của PC chưa có backend) hoặc `{n}` = số lần nhấn trong ~50 ms. **Không bao giờ** chứa mã phím. UI đọc `store.keys()` / `store.onKeys()` (không qua subscribe) |
@@ -35,7 +35,9 @@ Ví dụ:
   "positionSec":84, "durationSec":217, "shuffle":false, "loop":"playlist" }
 { "type":"audio", "volume":70, "muted":false, "brightness":60, "micMuted":true, "output":"hp",
   "outputs":[{"id":"hp","name":"Tai nghe"},{"id":"spk","name":"Loa"}] }
-{ "type":"timer", "state":"running", "durationSec":1800, "remainingSec":1453, "onDone":"bell", "fadeVolume":true }
+{ "type":"timer", "state":"running", "durationSec":1800, "remainingSec":1453, "onDone":"bell", "fadeVolume":true, "pomodoro":null }
+{ "type":"timer", "state":"running", "durationSec":300, "remainingSec":212, "onDone":"bell", "fadeVolume":true,
+  "pomodoro":{"phase":"short","round":2,"rounds":4,"focusSec":1500,"shortSec":300,"longSec":900,"autoStart":true} }
 { "type":"weather", "place":"Hanoi", "tempC":24, "code":3, "desc":"Overcast", "icon":"cloud", "isDay":true,
   "hiC":25, "loC":20, "humidity":81, "updatedAt":1764561600 }
 { "type":"lyrics", "title":"Better Days", "source":"Spotify", "lines":[[12.5,"Paper boats are sailing down the gutter"],[16.7,"Every window hums a different song"]] }
@@ -82,6 +84,9 @@ Mỗi message gửi **trọn nhánh** của nó (không gửi diff). Client nộ
 | `timer.addSec` | giây (vd. 60) |
 | `timer.setOnDone` | `"bell"` \| `"stopMedia"` |
 | `timer.setFade` | boolean |
+| `timer.pomodoro` | `{ "focusSec", "shortSec", "longSec", "rounds"?: 4, "autoStart"?: true }` — bắt đầu phiên pomodoro ở pha `focus`, lượt 1, chạy ngay. Mỗi pha 60–14400 giây, `rounds` 1–12 (số lượt tập trung trước nghỉ dài). Sai → `bad-value`. Server cũ → `unknown-action` (ô hẹn giờ báo "Update the PC server") |
+| `timer.skip` | null — pomodoro: sang pha kế ngay và chạy (từ running / paused / done). Lỗi: `not-pomodoro`, `not-running` |
+| `timer.setAutoStart` | boolean — pomodoro: hết pha thì tự chạy pha kế (false = đứng ở `done` chờ `timer.skip`). Lỗi: `not-pomodoro`, `bad-value` |
 | `keys.subscribe` | boolean — như `viz.subscribe` (cùng lúc, cùng trang). Server cũ không biết lệnh này → ack `unknown-action`, ô hiện "Update the PC server" |
 | `ai.subscribe` | boolean — gửi khi trang AI hiện / ẩn; PC chỉ đọc log AI khi có client đăng ký. `--no-ai-usage` → ack `unsupported`; server cũ → `unknown-action` |
 | `viz.subscribe` | boolean — điện thoại gửi `true` khi trang Điều khiển hiện trên màn hình, `false` khi rời trang; gửi lại sau mỗi lần kết nối lại (đăng ký gắn với từng kết nối) |
@@ -96,6 +101,9 @@ Mỗi message gửi **trọn nhánh** của nó (không gửi diff). Client nộ
 2. Client coi lệnh là thất bại nếu không có ack sau 5 giây.
 3. Thanh trượt gửi `audio.setVolume` / `audio.setBrightness` tối đa mỗi 80ms khi kéo, và một lần giá trị cuối khi thả.
 4. Hẹn giờ chạy ở PC (để vẫn dừng nhạc / báo chuông đúng giờ khi điện thoại mất kết nối). Giảm dần âm lượng 5 phút cuối do PC làm.
+   Pomodoro cũng chạy ở PC: focus → short → focus … → sau lượt thứ `rounds` là long → lại focus lượt 1. Hết mỗi pha PC
+   luôn reo chuông (không theo `onDone`, không giảm âm lượng). `timer.start` hoặc `timer.reset` kết thúc phiên; reset trả
+   `durationSec` về thời lượng hẹn giờ thường trước phiên.
    Cố ý **không** có lệnh ngủ / khởi động lại / tắt máy: điện thoại chỉ được khoá màn hình PC (`system.lock`).
 5. Gửi `stats` đều đặn: client đóng và nối lại nếu 10 giây không nhận được gì.
 6. Client tự kết nối lại sau 1s → 2s → 5s (giữ 5s). Khi nối lại, server gửi lại `hello` + đủ 4 nhánh.

@@ -57,6 +57,9 @@ export const ACTION = Object.freeze({
   TIMER_ADD_SEC: 'timer.addSec', // value: giây (vd. 60)
   TIMER_SET_ON_DONE: 'timer.setOnDone', // value: "bell" | "stopMedia"
   TIMER_SET_FADE: 'timer.setFade', // value: boolean
+  TIMER_POMODORO: 'timer.pomodoro', // value: { focusSec, shortSec, longSec, rounds, autoStart } — bắt đầu phiên
+  TIMER_SKIP: 'timer.skip', // pomodoro: sang pha kế ngay
+  TIMER_SET_AUTO_START: 'timer.setAutoStart', // value: boolean — pomodoro: tự chạy pha kế
 
   KEYS_SUBSCRIBE: 'keys.subscribe', // value: boolean — bật/tắt luồng đếm phím (PC chỉ đọc bàn phím khi có người xem)
   VIZ_SUBSCRIBE: 'viz.subscribe', // value: boolean — bật/tắt luồng sóng âm (PC chỉ thu âm khi có người xem)
@@ -93,6 +96,8 @@ export const ANDROID_OP = Object.freeze({
 export const ALL_ACTIONS = Object.freeze(Object.keys(ACTION).map((k) => ACTION[k]));
 
 export const TIMER_ON_DONE = Object.freeze(['bell', 'stopMedia']);
+/** Các pha của pomodoro */
+export const POMODORO_PHASES = Object.freeze(['focus', 'short', 'long']);
 /** Chế độ lặp, theo thứ tự nút "Lặp lại" xoay vòng */
 export const LOOP_MODES = Object.freeze(['none', 'playlist', 'track']);
 /** Bước tua nhanh của nút ±10 giây (giây) */
@@ -130,8 +135,14 @@ export const SEEK_STEP_SEC = 10;
  *
  * @typedef {{
  *   type:'timer', state:'idle'|'running'|'paused'|'done', durationSec:number,
- *   remainingSec:number, onDone:'bell'|'stopMedia', fadeVolume:boolean
+ *   remainingSec:number, onDone:'bell'|'stopMedia', fadeVolume:boolean,
+ *   pomodoro?:PomodoroInfo|null                       // null/thiếu = hẹn giờ thường
  * }} TimerMsg
+ *
+ * @typedef {{
+ *   phase:'focus'|'short'|'long', round:number, rounds:number,
+ *   focusSec:number, shortSec:number, longSec:number, autoStart:boolean
+ * }} PomodoroInfo
  *
  * @typedef {{type:'ack', id:string, ok:boolean, error:string|null}} AckMsg
  *

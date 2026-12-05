@@ -5,7 +5,7 @@
 import { CONFIG } from '../config.js';
 import { timerRemaining } from '../data/selectors.js';
 import { refs, setText } from './dom.js';
-import { fmtClock, fmtCountdown } from './format.js';
+import { fmtClock, fmtCountdown, fmtPomodoroPhase } from './format.js';
 import { createTicker } from './ticker.js';
 import { isSheetOpen } from './components/sheet.js';
 
@@ -22,7 +22,9 @@ export function mountDim(el, store) {
 
   function render() {
     setText(r.clock, fmtClock(new Date()));
-    setText(r.timer, timer && timer.state === 'running' ? 'Remaining ' + fmtCountdown(timerRemaining(timer)) : '');
+    const running = !!timer && timer.state === 'running';
+    const label = running && timer.pomodoro ? fmtPomodoroPhase(timer.pomodoro) + ' · ' : 'Remaining ';
+    setText(r.timer, running ? label + fmtCountdown(timerRemaining(timer)) : '');
   }
   const ticker = createTicker(render, 1000, { align: true });
 

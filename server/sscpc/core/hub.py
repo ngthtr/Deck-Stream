@@ -120,6 +120,9 @@ class Hub:
             "timer.addSec": lambda: t.add_sec(value),
             "timer.setOnDone": lambda: t.set_on_done(value),
             "timer.setFade": lambda: t.set_fade(value),
+            "timer.pomodoro": lambda: t.pomodoro(value),
+            "timer.skip": t.skip,
+            "timer.setAutoStart": lambda: t.set_auto_start(value),
         }.get(action)
         if timer_fn:
             return await timer_fn()

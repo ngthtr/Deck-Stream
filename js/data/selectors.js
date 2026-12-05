@@ -11,6 +11,15 @@ export function timerRemaining(timer, at) {
   return Math.max(0, r - ((at == null ? now() : at) - (timer._at || 0)) / 1000);
 }
 
+/** Pha kế tiếp của pomodoro: focus → short (long sau lượt cuối) → focus lượt sau. */
+export function pomodoroNext(p) {
+  if (p.phase === 'focus') return { phase: p.round >= p.rounds ? 'long' : 'short', round: p.round };
+  return { phase: 'focus', round: p.phase === 'long' ? 1 : p.round + 1 };
+}
+
+/** Thời lượng (giây) của một pha theo cấu hình pomodoro. */
+export const pomodoroPhaseSec = (p, phase) => p[(phase || p.phase) + 'Sec'] || 0;
+
 /** Vị trí phát hiện tại (giây), nội suy khi đang phát. */
 export function mediaPosition(media, at) {
   if (!media || !media.available) return 0;

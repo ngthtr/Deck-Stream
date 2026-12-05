@@ -366,6 +366,10 @@ class HubTest(unittest.TestCase):
             ("timer.start", 60, None), ("timer.addSec", 60, None), ("timer.pause", None, None),
             ("timer.resume", None, None), ("timer.reset", None, None), ("timer.setOnDone", "stopMedia", None),
             ("timer.setOnDone", "sleep", "bad-value"), ("timer.setOnDone", "shutdown", "bad-value"), ("timer.setFade", False, None),
+            ("timer.skip", None, "not-pomodoro"), ("timer.setAutoStart", True, "not-pomodoro"),
+            ("timer.pomodoro", {"focusSec": 1}, "bad-value"),
+            ("timer.pomodoro", {"focusSec": 1500, "shortSec": 300, "longSec": 900}, None),
+            ("timer.setAutoStart", False, None), ("timer.skip", None, None), ("timer.reset", None, None),
             ("meetings.refresh", None, "unknown-action"), ("meetings.signIn", None, "unknown-action"),
             ("nope", None, "unknown-action"),
         ]

@@ -78,3 +78,11 @@ export function fmtSince(bootDate, now) {
   if (b >= startOfToday - 86400000) return 'since yesterday ' + t;
   return 'since ' + (bootDate.getMonth() + 1) + '/' + bootDate.getDate() + ' ' + t;
 }
+
+/** Tên các pha pomodoro */
+export const POMODORO_LABEL = Object.freeze({ focus: 'Focus', short: 'Short break', long: 'Long break' });
+
+/** "Focus 2/4" · "Short break" · "Long break" */
+export function fmtPomodoroPhase(p) {
+  return p.phase === 'focus' ? POMODORO_LABEL.focus + ' ' + p.round + '/' + p.rounds : POMODORO_LABEL[p.phase] || '';
+}

@@ -7,7 +7,7 @@
 // Trong lúc chờ ack, bản tin cũ từ PC không làm giá trị "nhảy ngược".
 
 import { MSG, STATUS, ACTION, makeCommand } from './protocol.js';
-import { now, timerRemaining, mediaPosition } from './selectors.js';
+import { now, timerRemaining, mediaPosition, pomodoroNext, pomodoroPhaseSec } from './selectors.js';
 import { CONFIG } from '../config.js';
 
 const BRANCHES = ['stats', 'media', 'audio', 'timer', 'weather'];
@@ -62,14 +62,19 @@ const OPTIMISTIC = {
   [ACTION.AUDIO_SET_OUTPUT]: (s, v) => (s.audio ? { audio: { output: v } } : null),
 
   [ACTION.TIMER_START]: (s, v) => ({
-    timer: { state: 'running', durationSec: v, remainingSec: v, _at: now() },
+    timer: { state: 'running', durationSec: v, remainingSec: v, pomodoro: null, _at: now() },
   }),
   [ACTION.TIMER_PAUSE]: (s) =>
     s.timer ? { timer: { state: 'paused', remainingSec: timerRemaining(s.timer), _at: now() } } : null,
   [ACTION.TIMER_RESUME]: (s) =>
     s.timer ? { timer: { state: 'running', remainingSec: timerRemaining(s.timer), _at: now() } } : null,
+  // pomodoro: PC trả lại thời lượng hẹn giờ thường → chờ bản tin của PC cho durationSec / remainingSec
   [ACTION.TIMER_RESET]: (s) =>
-    s.timer ? { timer: { state: 'idle', remainingSec: s.timer.durationSec, _at: now() } } : null,
+    s.timer
+      ? s.timer.pomodoro
+        ? { timer: { state: 'idle', pomodoro: null } }
+        : { timer: { state: 'idle', remainingSec: s.timer.durationSec, _at: now() } }
+      : null,
   [ACTION.TIMER_ADD_SEC]: (s, v) =>
     s.timer
       ? {
@@ -82,6 +87,23 @@ const OPTIMISTIC = {
       : null,
   [ACTION.TIMER_SET_ON_DONE]: (s, v) => (s.timer ? { timer: { onDone: v } } : null),
   [ACTION.TIMER_SET_FADE]: (s, v) => (s.timer ? { timer: { fadeVolume: !!v } } : null),
+  [ACTION.TIMER_POMODORO]: (s, v) => {
+    if (!s.timer || !v) return null;
+    const p = Object.assign({}, v, { phase: 'focus', round: 1 });
+    const d = pomodoroPhaseSec(p);
+    return { timer: { state: 'running', durationSec: d, remainingSec: d, pomodoro: p, _at: now() } };
+  },
+  [ACTION.TIMER_SKIP]: (s) => {
+    const t = s.timer;
+    if (!t || !t.pomodoro || t.state === 'idle') return null;
+    const p = Object.assign({}, t.pomodoro, pomodoroNext(t.pomodoro));
+    const d = pomodoroPhaseSec(p);
+    return { timer: { state: 'running', durationSec: d, remainingSec: d, pomodoro: p, _at: now() } };
+  },
+  [ACTION.TIMER_SET_AUTO_START]: (s, v) =>
+    s.timer && s.timer.pomodoro
+      ? { timer: { pomodoro: Object.assign({}, s.timer.pomodoro, { autoStart: !!v }) } }
+      : null,
 };
 
 /**

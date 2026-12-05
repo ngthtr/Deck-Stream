@@ -1,7 +1,7 @@
 # Màn hình phụ điều khiển PC
 
 Biến một điện thoại Android cũ thành màn hình phụ cho PC: số liệu máy (CPU, RAM, GPU, mạng, ổ đĩa), điều khiển nhạc /
-âm lượng / độ sáng, đồng hồ + hẹn giờ, mức dùng AI (Claude Code, GitHub Copilot) và quản lý các máy Android qua adb.
+âm lượng / độ sáng, đồng hồ + hẹn giờ / pomodoro, mức dùng AI (Claude Code, GitHub Copilot) và quản lý các máy Android qua adb.
 Điện thoại nối với PC bằng dây USB (hoặc Wi-Fi), giao diện chạy trong Chrome trên điện thoại.
 
 ## Cài đặt nhanh (4 bước)
@@ -188,6 +188,14 @@ Claude.ai Pro / Max. Chưa cài thì hai thanh hiện "no data".
 - Chỉ Claude Code **CLI** chạy statusline (extension IDE và `claude -p` thì không). Đã dùng Claude sau lần ghi cuối
   → dòng phụ ghi "Limits as of 11:38"; phiên 5 giờ đã đặt lại mà vẫn dùng tiếp → thanh "5 hours" hiện "?" (chưa
   biết), không phải 0%.
+
+## Trang 4 — Đồng hồ: Pomodoro
+
+Ô hẹn giờ → ⚙ → Mode → **Pomodoro**. Chọn bộ thời lượng (25/5, 50/10, 90/20 phút; nghỉ dài 15/20/30 phút sau 4 lượt —
+sửa ở `CONFIG.pomodoro` trong `js/config.js`) rồi bấm Start. Đang chạy: +1 / +5 phút, **Skip** sang pha kế, nút ↺ kết
+thúc phiên. Chu kỳ chạy ở PC nên vẫn reo chuông đúng giờ khi điện thoại mất kết nối; điện thoại rung khi hết pha.
+⚙ → **Auto-start next** tắt thì hết pha dừng chờ, bấm "Start break" / "Start focus" để chạy tiếp. Cần server PC
+cùng phiên bản trở lên (server cũ: ô hẹn giờ báo "Update the PC server"). Thử không cần PC: `?scenario=pomodoro`.
 
 ## Trang 5 — Thiết bị Android
 

@@ -4,7 +4,9 @@
 //  • hẹn giờ đếm ngược ở "PC" (giảm dần âm lượng 5 phút cuối, hết giờ: chuông /
 //    dừng nhạc / ngủ / tắt máy → mô phỏng mất kết nối rồi kết nối lại)
 //  • phản hồi mọi command: gửi trạng thái mới rồi ack, trễ 50–150ms
-//  • scenario: normal | idle | video | hot | offline | timerDone
+//  • pomodoro ở "PC": tập trung → nghỉ ngắn → … → nghỉ dài; hết pha thì tự chạy pha kế
+//    (hoặc đứng ở "done" chờ timer.skip nếu autoStart = false); không giảm âm lượng
+//  • scenario: normal | idle | video | hot | offline | timerDone | pomodoro
 //  • sóng âm: luôn nhận lệnh viz.subscribe; chỉ phát khung "viz" khi options.vizFrames (?viz=1),
 //    mặc định im lặng như PC không thu được âm → giao diện tự dùng sóng giả lập của nó
 //  • lời bài hát: message "lyrics" khi đổi bài (lời TỰ VIẾT cho 2 bài mẫu, bài khác không có lời)
@@ -16,6 +18,7 @@
 // Cùng giao diện với websocket.js: createSource(options) → { connect, send, disconnect }.
 
 import { MSG, STATUS, ACTION, PROTOCOL_VERSION, makeAck, TIMER_ON_DONE, LOOP_MODES } from '../protocol.js';
+import { pomodoroNext, pomodoroPhaseSec } from '../selectors.js';
 import { createMockAndroid } from './mock-android.js';
 import { createMockAi } from './mock-ai.js';
 
@@ -93,6 +96,7 @@ const SCENARIOS = {
   hot: { cpu: 90, net: 2, ram: 13.4, source: 'Spotify', playing: true, hot: true },
   offline: { cpu: 22, net: 6, ram: 9.9, source: 'Spotify', playing: true },
   timerDone: { cpu: 12, net: 1, ram: 8.7, source: 'Spotify', playing: false },
+  pomodoro: { cpu: 30, net: 2, ram: 10.2, source: 'Spotify', playing: true },
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -168,6 +172,8 @@ export function createSource(options) {
       endsAt: 0,
       onDone: 'bell',
       fadeVolume: true,
+      pomodoro: null,
+      plainDurationSec: null,
     },
   };
   pc.temp = tempTarget();
@@ -181,6 +187,15 @@ export function createSource(options) {
     pc.timer.remainingSec = 3;
     pc.timer.endsAt = Date.now() + 3000;
     pc.timer.fadeVolume = false;
+  }
+  if (scenarioName === 'pomodoro') {
+    // pha tập trung 25 phút sắp hết (lượt 4/4, còn 5 giây) → tự sang nghỉ dài
+    const t = pc.timer;
+    t.pomodoro = { focusSec: 1500, shortSec: 300, longSec: 900, rounds: 4, autoStart: true, phase: 'focus', round: 4 };
+    t.plainDurationSec = t.durationSec;
+    t.state = 'running';
+    t.durationSec = 1500;
+    t.endsAt = Date.now() + 5000;
   }
 
   function makeMedia(s) {
@@ -334,7 +349,35 @@ export function createSource(options) {
       remainingSec: Math.round(timerRemainingNow() * 10) / 10,
       onDone: t.onDone,
       fadeVolume: t.fadeVolume,
+      pomodoro: t.pomodoro ? Object.assign({}, t.pomodoro) : null,
     };
+  }
+
+  function runPhase() {
+    const t = pc.timer;
+    t.durationSec = pomodoroPhaseSec(t.pomodoro);
+    t.remainingSec = t.durationSec;
+    t.endsAt = Date.now() + t.durationSec * 1000;
+    t.state = 'running';
+  }
+
+  function endPomodoro() {
+    const t = pc.timer;
+    if (t.pomodoro && t.plainDurationSec != null) t.durationSec = t.plainDurationSec;
+    t.pomodoro = null;
+    t.plainDurationSec = null;
+  }
+
+  /** Pomodoro: hết pha → chuông (PC) + tự chạy pha kế, hoặc chờ timer.skip */
+  function pomodoroPhaseDone() {
+    const t = pc.timer;
+    if (t.pomodoro.autoStart) {
+      Object.assign(t.pomodoro, pomodoroNext(t.pomodoro));
+      runPhase();
+    } else {
+      t.state = 'done';
+      t.remainingSec = 0;
+    }
   }
 
   /** @returns {{timer:boolean, audio:boolean, media:boolean}} các nhánh thay đổi */
@@ -343,6 +386,13 @@ export function createSource(options) {
     const ch = { timer: false, audio: false, media: false };
     if (t.state !== 'running') return ch;
     const rem = timerRemainingNow();
+    if (t.pomodoro) {
+      if (rem <= 0) {
+        pomodoroPhaseDone();
+        ch.timer = true;
+      }
+      return ch;
+    }
 
     // giảm dần âm lượng trong 5 phút cuối
     if (t.fadeVolume && rem <= 300) {
@@ -373,7 +423,8 @@ export function createSource(options) {
 
   function resetTimer(emitNow) {
     const t = pc.timer;
-    const wasFading = t.fadeVolume && t.state !== 'idle';
+    const wasFading = t.fadeVolume && t.state !== 'idle' && !t.pomodoro;
+    endPomodoro();
     t.state = 'idle';
     t.remainingSec = t.durationSec;
     t.endsAt = 0;
@@ -677,7 +728,8 @@ export function createSource(options) {
 
       case ACTION.TIMER_START:
         if (typeof v !== 'number' || v <= 0) return 'bad-value';
-        if (t.state !== 'idle') a.volume = a.baseVolume;
+        if (t.state !== 'idle' && !t.pomodoro) a.volume = a.baseVolume;
+        endPomodoro();
         t.durationSec = Math.round(v);
         t.remainingSec = t.durationSec;
         t.endsAt = Date.now() + t.durationSec * 1000;
@@ -711,6 +763,34 @@ export function createSource(options) {
       case ACTION.TIMER_SET_ON_DONE:
         if (TIMER_ON_DONE.indexOf(v) < 0) return 'bad-value';
         t.onDone = v;
+        emit(timerMsg());
+        return null;
+      case ACTION.TIMER_POMODORO: {
+        const cfg = parsePomodoro(v);
+        if (!cfg) return 'bad-value';
+        if (!t.pomodoro) {
+          if (t.state !== 'idle' && a.volume !== a.baseVolume) {
+            a.volume = a.baseVolume;
+            emit(audioMsg());
+          }
+          t.plainDurationSec = t.durationSec;
+        }
+        t.pomodoro = Object.assign(cfg, { phase: 'focus', round: 1 });
+        runPhase();
+        emit(timerMsg());
+        return null;
+      }
+      case ACTION.TIMER_SKIP:
+        if (!t.pomodoro) return 'not-pomodoro';
+        if (t.state === 'idle') return 'not-running';
+        Object.assign(t.pomodoro, pomodoroNext(t.pomodoro));
+        runPhase();
+        emit(timerMsg());
+        return null;
+      case ACTION.TIMER_SET_AUTO_START:
+        if (typeof v !== 'boolean') return 'bad-value';
+        if (!t.pomodoro) return 'not-pomodoro';
+        t.pomodoro.autoStart = v;
         emit(timerMsg());
         return null;
       case ACTION.TIMER_SET_FADE:
@@ -807,4 +887,23 @@ export function createSource(options) {
       },
     },
   };
+}
+
+/** value của timer.pomodoro → cấu hình, hoặc null nếu sai (giống server/sscpc/core/timer.py) */
+function parsePomodoro(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  const keys = ['focusSec', 'shortSec', 'longSec'];
+  for (let i = 0; i < keys.length; i++) {
+    const x = v[keys[i]];
+    if (typeof x !== 'number' || !(x >= 60 && x <= 4 * 3600)) return null;
+    out[keys[i]] = Math.round(x);
+  }
+  const r = v.rounds == null ? 4 : v.rounds;
+  if (typeof r !== 'number' || Math.floor(r) !== r || r < 1 || r > 12) return null;
+  out.rounds = r;
+  const auto = v.autoStart == null ? true : v.autoStart;
+  if (typeof auto !== 'boolean') return null;
+  out.autoStart = auto;
+  return out;
 }

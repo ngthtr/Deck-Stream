@@ -3,6 +3,9 @@
 - Giảm dần âm lượng trong 5 phút cuối (nếu bật). Người dùng tự chỉnh âm lượng giữa chừng → ngừng giảm.
 - Hết giờ: bell → chuông, giữ trạng thái "done" tới khi reset;
            stopMedia → dừng mọi trình phát. (Không có ngủ / tắt máy — xem system.py.)
+- Pomodoro (timer.pomodoro): tập trung → nghỉ ngắn → … → sau `rounds` lượt tập trung là nghỉ dài, rồi lặp lại.
+  Hết mỗi pha luôn reo chuông (bỏ qua onDone, không giảm âm lượng); autoStart → tự chạy pha kế,
+  không thì đứng ở "done" chờ timer.skip. timer.start / timer.reset kết thúc phiên pomodoro.
 """
 import asyncio
 import logging
@@ -11,6 +14,42 @@ log = logging.getLogger("ssc.timer")
 
 FADE_SEC = 300
 ON_DONE = ("bell", "stopMedia")
+PHASES = ("focus", "short", "long")
+# giới hạn hợp lệ của timer.pomodoro: giây mỗi pha, số lượt tập trung trước nghỉ dài
+POMO_SEC = (60, 4 * 3600)
+POMO_ROUNDS = (1, 12)
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def parse_pomodoro(v):
+    """value của timer.pomodoro → dict cấu hình, hoặc None nếu sai."""
+    if not isinstance(v, dict):
+        return None
+    out = {}
+    for k in ("focusSec", "shortSec", "longSec"):
+        x = v.get(k)
+        if not _num(x) or not POMO_SEC[0] <= x <= POMO_SEC[1]:
+            return None
+        out[k] = int(round(x))
+    r = v.get("rounds", 4)
+    if not _num(r) or int(r) != r or not POMO_ROUNDS[0] <= r <= POMO_ROUNDS[1]:
+        return None
+    out["rounds"] = int(r)
+    auto = v.get("autoStart", True)
+    if not isinstance(auto, bool):
+        return None
+    out["autoStart"] = auto
+    return out
+
+
+def next_phase(phase, rnd, rounds):
+    """(pha, lượt) kế tiếp: focus → short (hoặc long sau lượt cuối) → focus lượt sau."""
+    if phase == "focus":
+        return ("long" if rnd >= rounds else "short"), rnd
+    return "focus", (1 if phase == "long" else rnd + 1)
 
 
 class TimerService:
@@ -26,6 +65,8 @@ class TimerService:
         self._fade_base = None  # âm lượng gốc khi bắt đầu giảm
         self._fade_last = None  # giá trị âm lượng mình vừa đặt
         self._fade_off = False  # người dùng đã tự chỉnh → ngừng giảm
+        self.pomo = None  # phiên pomodoro: cấu hình (parse_pomodoro) + phase + round | None
+        self._plain_duration = None  # thời lượng hẹn giờ thường trước khi vào pomodoro
 
     # ------------------------------------------------------------ trạng thái
     def _now(self):
@@ -44,6 +85,7 @@ class TimerService:
             "remainingSec": round(self.remaining_now(), 1),
             "onDone": self.on_done,
             "fadeVolume": self.fade,
+            "pomodoro": dict(self.pomo) if self.pomo else None,
         }
 
     async def emit(self):
@@ -54,12 +96,62 @@ class TimerService:
         if not isinstance(sec, (int, float)) or sec <= 0:
             return "bad-value"
         await self._restore_volume()
+        self._end_pomodoro()
         self.duration = int(round(sec))
         self.ends_at = self._now() + self.duration
         self.state = "running"
         self._ensure_task()
         await self.emit()
         return None
+
+    async def pomodoro(self, v):
+        cfg = parse_pomodoro(v)
+        if cfg is None:
+            return "bad-value"
+        await self._restore_volume()
+        if self.pomo is None:
+            self._plain_duration = self.duration
+        self.pomo = dict(cfg, phase="focus", round=1)
+        self._run_phase()
+        await self.emit()
+        return None
+
+    async def skip(self):
+        """Sang pha kế ngay (đang chạy / tạm dừng / chờ ở "done") và chạy luôn."""
+        if not self.pomo:
+            return "not-pomodoro"
+        if self.state == "idle":
+            return "not-running"
+        self._advance()
+        self._run_phase()
+        await self.emit()
+        return None
+
+    async def set_auto_start(self, on):
+        if not isinstance(on, bool):
+            return "bad-value"
+        if not self.pomo:
+            return "not-pomodoro"
+        self.pomo["autoStart"] = on
+        await self.emit()
+        return None
+
+    def _advance(self):
+        p = self.pomo
+        p["phase"], p["round"] = next_phase(p["phase"], p["round"], p["rounds"])
+
+    def _run_phase(self):
+        p = self.pomo
+        self.duration = p[p["phase"] + "Sec"]
+        self.ends_at = self._now() + self.duration
+        self.state = "running"
+        self._ensure_task()
+
+    def _end_pomodoro(self):
+        if self.pomo is not None and self._plain_duration is not None:
+            self.duration = self._plain_duration
+        self.pomo = None
+        self._plain_duration = None
 
     async def pause(self):
         if self.state != "running":
@@ -80,6 +172,7 @@ class TimerService:
         return None
 
     async def reset(self):
+        self._end_pomodoro()
         self.state = "idle"
         self.remaining = float(self.duration)
         await self._restore_volume()
@@ -123,8 +216,8 @@ class TimerService:
         while self.state == "running":
             rem = self.remaining_now()
             if rem <= 0:
-                await self._done()
-                return
+                await self._done()  # pomodoro tự chạy pha kế → state lại "running", vòng tiếp tục
+                continue
             await self._step_fade(rem)
             n += 1
             if n % 5 == 0:
@@ -132,7 +225,7 @@ class TimerService:
             await asyncio.sleep(min(1.0, rem))
 
     async def _step_fade(self, rem):
-        if not self.fade or self._fade_off or rem > FADE_SEC:
+        if not self.fade or self._fade_off or rem > FADE_SEC or self.pomo:
             return
         audio = self.hub.audio
         if self._fade_base is None:
@@ -158,6 +251,9 @@ class TimerService:
             await self.hub.audio.refresh()
 
     async def _done(self):
+        if self.pomo:
+            await self._phase_done()
+            return
         self.state = "done"
         self.remaining = 0.0
         await self._restore_volume()
@@ -170,3 +266,15 @@ class TimerService:
         await asyncio.sleep(4)
         if self.state == "done":
             await self.reset()
+
+    async def _phase_done(self):
+        p = self.pomo
+        log.info("Pomodoro: hết pha %s (lượt %d/%d)", p["phase"], p["round"], p["rounds"])
+        asyncio.create_task(self.hub.system.bell())
+        if p["autoStart"]:
+            self._advance()
+            self._run_phase()
+        else:
+            self.state = "done"
+            self.remaining = 0.0
+        await self.emit()
