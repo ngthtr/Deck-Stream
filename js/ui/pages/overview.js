@@ -7,7 +7,8 @@ import { fmtInt, fmtRate, uptimeParts, fmtSince } from '../format.js';
 import { level, shallowEqual } from '../../data/selectors.js';
 import { CONFIG } from '../../config.js';
 import { createSparkline } from '../components/sparkline.js';
-import { createMascot, deriveMascot } from '../components/mascot.js';
+import { createMascot, deriveMascot, pokeMessage } from '../components/mascot.js';
+import { onBirthdaysChange } from '../../calendar/birthdays.js';
 import { openSheet } from '../components/sheet.js';
 
 const TEMPLATE =
@@ -92,12 +93,38 @@ export function mountOverview(root, store) {
   let hoursOn = -1;
   let hasCpuExtra = false;
 
-  // ---------------------------------------------------------------- linh vật
-  store.subscribe(deriveMascot, (m) => {
+  // ---------------------------------------------------------------- linh vật (tự đổi theo trạng thái + chạm tương tác)
+  let baseMascot = deriveMascot(store.getState());
+  let pokeTimer = 0;
+  let pokeIdx = 0;
+  function applyMascot(m) {
+    baseMascot = m;
     mascot.setState(m.state);
-    setText(r.caption, m.caption);
-    toggleClass(r.mascotCard, 'is-hot', m.state === 'hot');
-  }, { equal: shallowEqual });
+    if (!pokeTimer) setText(r.caption, m.caption);
+    toggleClass(r.mascotCard, 'is-hot', m.state === 'hot' || m.state === 'lowBattery');
+  }
+  store.subscribe(deriveMascot, applyMascot, { equal: shallowEqual });
+  onBirthdaysChange(() => applyMascot(deriveMascot(store.getState())));
+
+  function pokeMascot() {
+    mascot.poke(1900);
+    setText(r.caption, pokeMessage(store.getState(), pokeIdx++));
+    clearTimeout(pokeTimer);
+    pokeTimer = setTimeout(() => {
+      pokeTimer = 0;
+      setText(r.caption, baseMascot.caption);
+    }, 1900);
+  }
+  r.mascotCard.setAttribute('role', 'button');
+  r.mascotCard.setAttribute('tabindex', '0');
+  r.mascotCard.setAttribute('aria-label', 'Interact with mascot');
+  r.mascotCard.addEventListener('click', pokeMascot);
+  r.mascotCard.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      pokeMascot();
+    }
+  });
 
   // ---------------------------------------------------------------- ổ đĩa
   // PC có nhiều ổ → hiện cùng lúc mọi ổ (tối đa CONFIG.diskRowsMax dòng; thừa thì "+N", chạm để xem hết).

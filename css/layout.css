@@ -267,6 +267,15 @@
   gap: var(--gap);
   min-height: 0;
 }
+/* Phóng to ô media (chạm vào ô media, giống "chỉ đồng hồ"): chiếm trọn cột trái, giữ nguyên cột phải */
+.ctl.is-media-expanded {
+  grid-template-areas:
+    "media viz"
+    "media knobs"
+    "media knobs"
+    "media type";
+}
+.ctl.is-media-expanded .ctl__tiles { display: none; }
 
 /* ==========================================================================
    TRANG 3 — MỨC DÙNG AI (Claude Code · GitHub Copilot, mỗi bên một ô)
@@ -410,7 +419,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ctl {
+  .ctl,
+  .ctl.is-media-expanded {
     height: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;

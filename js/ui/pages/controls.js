@@ -12,7 +12,7 @@
 import { ACTION, LOOP_MODES, SEEK_STEP_SEC, STATUS } from '../../data/protocol.js';
 import { mediaPosition } from '../../data/selectors.js';
 import { CONFIG } from '../../config.js';
-import { icon, refs, setIcon, setText, toggleClass, clamp } from '../dom.js';
+import { icon, refs, setIcon, setText, toggleClass, clamp, storage } from '../dom.js';
 import { fmtDuration } from '../format.js';
 import { createTicker } from '../ticker.js';
 import { createKnob } from '../components/knob.js';
@@ -22,11 +22,11 @@ import { openConfirm } from '../components/confirm.js';
 import { createTypingMeter } from '../components/typing.js';
 
 const TEMPLATE =
-  '<div class="ctl">' +
-  // ---- media thu gọn
+  '<div class="ctl" data-ref="ctl">' +
+  // ---- media (chạm vào ảnh bìa / tiêu đề / lời bài hát để phóng to chiếm cả cột trái)
   '<section class="card media is-empty" data-ref="media">' +
   '<div class="media__main">' +
-  '<div class="media__head">' +
+  '<div class="media__head" data-ref="mediaHead">' +
   '<div class="media__art" data-ref="art">' + icon('note') + '<img data-ref="artImg" alt="" hidden></div>' +
   '<div class="media__info">' +
   '<div class="media__title" data-ref="title"></div>' +
@@ -49,6 +49,13 @@ const TEMPLATE =
   '<button class="btn-round media__mode" type="button" data-ref="loop" aria-label="Repeat: off">' + icon('repeat') + '</button>' +
   '</div>' +
   '<div class="media__lyric" data-ref="lyric" aria-hidden="true"></div>' +
+  '<div class="media__lyrics" data-ref="lyrics" aria-hidden="true">' +
+  '<div class="media__ll is-far" data-ref="ll0"></div>' +
+  '<div class="media__ll is-near" data-ref="ll1"></div>' +
+  '<div class="media__ll is-cur" data-ref="ll2"></div>' +
+  '<div class="media__ll is-near" data-ref="ll3"></div>' +
+  '<div class="media__ll is-far" data-ref="ll4"></div>' +
+  '</div>' +
   '</div>' +
   '</section>' +
   // ---- sóng âm + núm xoay (cột phải)
@@ -186,8 +193,23 @@ export function mountControls(root, store) {
   }
   const progressTicker = createTicker(renderProgress, 500);
 
-  // ---------------------------------------------------------------- lời bài hát (1 dòng)
+  // ---------------------------------------------------------------- phóng to ô media (giống "chỉ đồng hồ")
+  let mediaExpanded = storage.get(CONFIG.storageKeys.mediaExpanded, false) === true;
+  function setMediaExpanded(on) {
+    mediaExpanded = !!on;
+    storage.set(CONFIG.storageKeys.mediaExpanded, mediaExpanded);
+    toggleClass(r.ctl, 'is-media-expanded', mediaExpanded);
+    lyricIdx = -2;
+    if (lyricLines) renderLyric();
+  }
+  r.media.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('button, .media__seek')) return;
+    setMediaExpanded(!mediaExpanded);
+  });
+
+  // ---------------------------------------------------------------- lời bài hát (1 dòng khi gọn, 5 dòng khi phóng to)
   // Chỉ hiện khi lời thuộc đúng bài đang phát (cùng tên bài + nguồn) và có mốc thời gian.
+  const lyricSlots = [r.ll0, r.ll1, r.ll2, r.ll3, r.ll4];
   let lyricLines = null; // [[giây, câu], ...] của bài hiện tại, hoặc null
   let lyricIdx = -2;
   function findLine(lines, pos) {
@@ -214,7 +236,14 @@ export function mountControls(root, store) {
     const text = i >= 0 ? String(lyricLines[i][1] || '') : '';
     setText(r.lyric, text || '♪'); // nhạc dạo / chưa tới câu đầu
     toggleClass(r.lyric, 'is-gap', !text);
+    for (let k = 0; k < 5; k++) {
+      const idx = i + (k - 2);
+      const t = idx >= 0 && idx < lyricLines.length ? String(lyricLines[idx][1] || '') : '';
+      setText(lyricSlots[k], k === 2 ? (t || '♪') : t);
+      if (k === 2) toggleClass(lyricSlots[k], 'is-gap', !t);
+    }
   }
+  setMediaExpanded(mediaExpanded);
   const lyricTicker = createTicker(renderLyric, 200);
   function syncLyric() {
     const L = store.getState().lyrics;

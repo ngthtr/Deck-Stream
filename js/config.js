@@ -109,6 +109,7 @@ export const CONFIG = Object.freeze({
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',
     clockOnly: 'ssc.clockOnly',
+    mediaExpanded: 'ssc.mediaExpanded',
     birthdays: 'ssc.birthdays', // sinh nhật thêm trên lịch (chỉ lưu trên điện thoại)
     adbSelected: 'ssc.adb.selected', // serial các thiết bị Android đang chọn
     adbCommands: 'ssc.adb.commands', // lệnh adb shell gần đây
