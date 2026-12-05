@@ -1,7 +1,7 @@
 // main.js — khởi động: tạo store, chọn nguồn dữ liệu theo URL, gắn UI.
 //
 //   ?source=mock (mặc định) | ?source=ws&url=ws://localhost:8765
-//   ?scenario=normal|idle|video|hot|offline|timerDone   (chỉ cho mock)
+//   ?scenario=normal|idle|video|hot|offline|timerDone|pomodoro   (chỉ cho mock)
 //   ?fail=0.3                                         (mock: tỉ lệ ack lỗi, để thử hoàn tác)
 //   ?viz=1                                            (mock: gửi khung sóng âm như PC thật)
 //   ?keys=noaccess                                    (mock: PC không có quyền đọc bàn phím)
@@ -19,6 +19,7 @@ import { mountControls } from './ui/pages/controls.js';
 import { mountAi } from './ui/pages/ai.js';
 import { mountClock } from './ui/pages/clock.js';
 import { mountDevices } from './ui/pages/devices.js';
+import { mountAquarium } from './ui/pages/aquarium.js';
 import { mountDim } from './ui/dim.js';
 import { setupWakeLock, setupBurnInShift, setupVisibilityClass, setupViewportUnits } from './ui/device.js';
 
@@ -54,7 +55,8 @@ function boot() {
   // ---------------------------------------------------------------- UI
   const app = document.getElementById('app');
   const pageEls = Array.prototype.slice.call(document.querySelectorAll('.page'));
-  const mounts = { overview: mountOverview, controls: mountControls, ai: mountAi, clock: mountClock, devices: mountDevices };
+  const mounts = { overview: mountOverview, controls: mountControls, ai: mountAi, clock: mountClock, devices: mountDevices,
+    aquarium: mountAquarium };
   const pages = pageEls.map((el) => mounts[el.getAttribute('data-page')](el, store));
 
   mountShell(app, store);

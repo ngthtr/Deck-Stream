@@ -21,7 +21,7 @@
 <body>
 <h1>Size matrix (CSS px) — each frame is a real viewport, scaled down for viewing</h1>
 <div class="bar">
-  Page: <a href="?page=0">Overview</a><a href="?page=1">Controls</a><a href="?page=2">AI</a><a href="?page=3">Clock</a><a href="?page=4">Devices</a>
+  Page: <a href="?page=0">Overview</a><a href="?page=1">Controls</a><a href="?page=2">AI</a><a href="?page=3">Clock</a><a href="?page=4">Devices</a><a href="?page=5">Aquarium</a>
   · Add app params via <code>&amp;app=scenario%3Dhot</code>
   · <button id="rerun">Re-run checks</button>
   · <b id="sum">running…</b>
@@ -80,7 +80,7 @@
     var out = [];
     var portrait = fr.h > fr.w;
     var pages = doc.querySelectorAll('.page');
-    var names = ['overview', 'controls', 'ai', 'clock', 'devices'];
+    var names = ['overview', 'controls', 'ai', 'clock', 'devices', 'aquarium'];
     function desc(el) {
       var s = el.tagName.toLowerCase();
       if (el.getAttribute('data-ref')) s += '[' + el.getAttribute('data-ref') + ']';

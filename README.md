@@ -103,8 +103,19 @@ Lệnh tay khác cho điện thoại (`ssc-phone -h`): `deploy` (giao diện v�
 | Chạy | `python3 server/ssc_server.py --adb` | `python3 server/ssc_server.py --adb` | `py server\ssc_server.py --adb` |
 
 Thư viện D-Bus (jeepney) nằm sẵn trong `server/vendor/`. Sửa giao diện → server tự chép lại lên điện thoại lần nối
-sau (so mã băm), hoặc `python3 tools/android.py push` rồi tải lại trang. Tạo bản đóng gói: `packaging/build.sh`
-(xem `packaging/README.md`).
+sau (so mã băm), hoặc `python3 tools/android.py push` rồi tải lại trang.
+
+### Tạo bản đóng gói
+
+Chạy trên Linux / macOS có `python3` + `pip` (bản Windows cũng build từ đây). Kết quả nằm ở `packaging/dist/`:
+
+```bash
+packaging/build.sh linux     # ssc-linux-x86_64.tar.gz
+packaging/build.sh macos     # ssc-macos-arm64.tar.gz + ssc-macos-x86_64.tar.gz
+packaging/build.sh windows   # ssc-windows-amd64.zip
+```
+
+`packaging/build.sh` không kèm tham số sẽ build cả ba. Chi tiết xem `packaging/README.md`.
 
 ### Ghi chú Windows
 
@@ -214,6 +225,23 @@ cùng phiên bản trở lên (server cũ: ô hẹn giờ báo "Update the PC se
 Chính điện thoại làm màn hình phụ được đánh dấu **This screen**. "Select all" bỏ qua máy này, và nó không
 được chọn sẵn từ lần mở trước. Lệnh cần thì `fastboot` cũng phải có trong PATH.
 
+## Trang 6 — Bể cá
+
+Bể cá làm cảnh nhiều màu, **cố ý không theo phong cách tối giản** của các trang khác: nước xanh có tia nắng và mặt
+nước gợn sóng, đáy cát sỏi màu, rong biển, cỏ nước, san hô, quạt biển, san hô não, hải quỳ, đá phủ rêu, rương báu, sao
+biển, vỏ sò. Có 12 loài cá (cá hề quanh hải quỳ, cá đuôi gai xanh / vàng, đàn cá neon, cá bảy màu, cá thần tiên, cá
+betta, cá vàng, cá dĩa, cá bướm, cá nóc thỉnh thoảng phồng lên, cá trạng nguyên) cùng cua, cá ngựa và sứa. Giả 3D: cá
+xa nhỏ / nhạt / chậm, cá gần che cá xa, rong phía trước che cá.
+
+Bể "sống" theo số liệu PC: cá bơi nhanh theo % CPU · bọt khí từ đá sục khí và rương báu theo lưu lượng mạng · đang
+phát nhạc thì cá nhún + nốt nhạc màu nổi lên · CPU nóng thì máy sưởi đỏ rực và bốc hơi · mất kết nối thì nước tối lại,
+cá lờ đờ, tắt sục khí. **Chạm vào bể để thả thức ăn** (cá bơi tới ăn, hạt rơi xuống cát thì cua bò tới ăn).
+
+Hiệu năng: hình vẽ (kể cả gradient) dựng một lần; mỗi khung chỉ đổi `transform` / `opacity`; chỉ chạy khi trang đang
+hiển thị; bật "giảm chuyển động" thì cảnh đứng yên. Số cá / khung hình/giây: `CONFIG.aquarium` trong `js/config.js`
+(máy yếu: `fps: 20`, `fishMax: 8`). Mã: `js/ui/components/fishtank.js` (mô phỏng), `aquarium/scene.js` (cảnh),
+`aquarium/species.js` (các loài). Không cần gì thêm ở server.
+
 ## Chạy thử không cần điện thoại / server
 
 ```bash
@@ -223,7 +251,7 @@ python3 -m http.server 8080
 # thêm &debug=1 để xem lệnh gửi đi
 ```
 
-Kiểm tra bố cục: `http://localhost:8080/tools/matrix.html?page=0` (đổi `page=1…4`).
+Kiểm tra bố cục: `http://localhost:8080/tools/matrix.html?page=0` (đổi `page=1…5`).
 Giao thức: `docs/protocol.md`.
 
 ## Cấu trúc server (tách logic điều khiển và hệ điều hành)

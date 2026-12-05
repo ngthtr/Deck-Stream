@@ -105,6 +105,14 @@ export const CONFIG = Object.freeze({
     autoStart: true,
   }),
 
+  /** Bể cá (trang cuối): số cá tự theo diện tích màn hình trong khoảng [fishMin, fishMax] */
+  aquarium: Object.freeze({
+    fps: 30, // máy yếu: giảm xuống 20
+    fishMin: 5,
+    fishMax: 12,
+    hintMs: 6000, // dòng "Tap to feed" ẩn sau bấy nhiêu ms
+  }),
+
   /** Màn hình tối khi hẹn giờ: chạm để sáng lại trong ... */
   dimWakeMs: 10000,
 

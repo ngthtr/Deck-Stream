@@ -2813,3 +2813,228 @@ button.knob__btn:active { background: var(--placeholder); }
 }
 .jobout__actions { flex: none; margin-top: var(--sp-2); }
 .jobout__actions .btn { min-width: 96px; }
+
+/* ==========================================================================
+   TRANG BỂ CÁ — "giống thật", nhiều màu (js/ui/components/fishtank.js + aquarium/*.js)
+   Riêng tab này KHÔNG theo bảng màu tối giản của app (người dùng yêu cầu). Màu nằm trong SVG của cảnh / loài cá.
+   Hiệu năng: gradient chỉ trong hình tĩnh; mọi hoạt cảnh là transform / opacity trên phần tử riêng.
+   ========================================================================== */
+.aq {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #0b4672;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.aq:focus { outline: none; }
+.aq:focus-visible { outline: 2px solid #8ad4ff; outline-offset: -2px; }
+
+.aqs__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.aqs__scene { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+.aqs__back { position: absolute; top: 0; left: 0; display: block; }
+.aqs__item { position: absolute; pointer-events: none; }
+.aqs__item svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* mặt nước: sóng trượt ngang đúng một chu kỳ (80px) → lặp liền mạch (dải mỏng trên cùng) */
+.aqs__surface { position: absolute; top: 0; left: 0; z-index: 30; pointer-events: none; }
+.aqs__surface svg { display: block; }
+.aqs__wave { animation: aq-wave 5s linear infinite; }
+.aqs__wave--2 { animation-duration: 8s; animation-direction: reverse; }
+@keyframes aq-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-80px); }
+}
+
+/* tia nắng chiếu xiên, lúc mờ lúc tỏ */
+.aqs__ray {
+  transform-origin: 50% 0;
+  animation: aq-ray 9s ease-in-out infinite alternate;
+  opacity: .5;
+}
+.aqs__ray--1 { animation-duration: 12s; animation-delay: -4s; }
+.aqs__ray--2 { animation-duration: 10s; animation-delay: -7s; }
+.aqs__ray--3 { animation-duration: 14s; animation-delay: -2s; }
+@keyframes aq-ray {
+  from { opacity: .25; transform: skewX(-6deg); }
+  to { opacity: .8; transform: skewX(5deg); }
+}
+
+/* rong / hải quỳ / quạt biển: uốn quanh gốc (skew từ đáy → ngọn lệch nhiều hơn gốc) */
+.aqs__sway {
+  transform-origin: 50% 100%;
+  animation: aq-sway 5s ease-in-out infinite alternate;
+}
+.aqs__sway--slow { animation-duration: 7s; animation-delay: -2s; }
+.aqs__sway--fast { animation-duration: 3.6s; animation-delay: -1s; }
+.aqs__sway--fan { animation: aq-fan 6s ease-in-out infinite alternate; }
+.aqs__sway--anem { animation: aq-anem 3.2s ease-in-out infinite alternate; }
+.aqs__sway--front { animation-duration: 4.4s; animation-delay: -3s; }
+@keyframes aq-sway {
+  from { transform: skewX(-7deg); }
+  to { transform: skewX(7deg); }
+}
+@keyframes aq-fan {
+  from { transform: skewX(-2deg) scaleX(.98); }
+  to { transform: skewX(2deg) scaleX(1.02); }
+}
+@keyframes aq-anem {
+  from { transform: skewX(-6deg) scaleY(.96); }
+  to { transform: skewX(6deg) scaleY(1.04); }
+}
+
+/* máy sưởi: CPU nóng → dây nung đỏ rực + hơi nóng bốc lên */
+.heater__coil { fill: #6d4c41; }
+.aq.is-hot .heater__coil { fill: #ff7043; animation: aq-glow 1.2s ease-in-out infinite alternate; }
+.aq.is-danger .heater__coil { fill: #ff1744; animation: aq-glow .7s ease-in-out infinite alternate; }
+@keyframes aq-glow {
+  from { opacity: .6; }
+  to { opacity: 1; }
+}
+.aqs__heat { position: absolute; z-index: 5; opacity: 0; pointer-events: none; }
+.aqs__heat path { fill: none; stroke: #ffab40; stroke-width: 2; stroke-linecap: round; }
+.aq.is-danger .aqs__heat path { stroke: #ff5252; }
+.aq.is-hot .aqs__heat, .aq.is-danger .aqs__heat { animation: aq-heat 1.6s ease-out infinite; }
+@keyframes aq-heat {
+  0% { opacity: 0; transform: translateY(0); }
+  30% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(-30px); }
+}
+
+/* mất kết nối: nước tối lại */
+.aqs__dim {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 45;
+  background: #021018;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s;
+}
+.aq.is-offline .aqs__dim { opacity: .5; }
+
+/* cá + sinh vật: mỗi con một lớp, chỉ đổi transform */
+.fish, .crab, .seahorse, .jelly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  transform-origin: 50% 50%;
+  pointer-events: none;
+}
+.fish svg, .crab svg, .seahorse svg, .jelly svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fish__tail {
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+  animation: fish-wag .8s ease-in-out infinite;
+}
+@keyframes fish-wag {
+  0%, 100% { transform: scaleX(1) rotate(0); }
+  25% { transform: scaleX(.72) rotate(10deg); }
+  75% { transform: scaleX(.72) rotate(-10deg); }
+}
+.fish__fin {
+  transform-box: fill-box;
+  transform-origin: 100% 0;
+  animation: fish-fin .6s ease-in-out infinite alternate;
+}
+@keyframes fish-fin {
+  from { transform: rotate(-12deg); }
+  to { transform: rotate(14deg); }
+}
+.fish--betta .fish__tail, .fish--gold .fish__tail { animation-name: fish-wag-soft; }
+@keyframes fish-wag-soft {
+  0%, 100% { transform: scaleX(1) skewY(0); }
+  50% { transform: scaleX(.85) skewY(8deg); }
+}
+.crab { z-index: 28; }
+.crab__legs { transform-box: fill-box; transform-origin: 100% 0; }
+.crab__legs--r { transform-origin: 0 0; }
+.crab.is-walking .crab__legs { animation: crab-step .35s ease-in-out infinite alternate; }
+@keyframes crab-step {
+  from { transform: rotate(-8deg); }
+  to { transform: rotate(8deg); }
+}
+.seahorse { z-index: 14; }
+.jelly { z-index: 12; opacity: .9; }
+.jelly__bell { transform-box: fill-box; transform-origin: 50% 100%; animation: jelly-pulse 2.8s ease-in-out infinite; }
+.jelly__tent { transform-box: fill-box; transform-origin: 50% 0; animation: jelly-tent 2.8s ease-in-out infinite; }
+@keyframes jelly-pulse {
+  0%, 100% { transform: scale(1, 1); }
+  15% { transform: scale(.82, 1.12); }
+  35% { transform: scale(1.06, .94); }
+}
+@keyframes jelly-tent {
+  0%, 100% { transform: scaleY(1); }
+  20% { transform: scaleY(.9); }
+  45% { transform: scaleY(1.06); }
+}
+
+/* bọt khí trong suốt có điểm sáng; thức ăn nhiều màu; nốt nhạc màu */
+.aqs__bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 29;
+  border: 1.5px solid rgba(225, 248, 255, .85);
+  border-radius: 50%;
+  background: rgba(180, 230, 255, .14);
+  will-change: transform, opacity;
+}
+.aqs__bubble::after {
+  content: "";
+  position: absolute;
+  top: 18%;
+  left: 22%;
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .9);
+}
+.aqs__note { position: absolute; top: 0; left: 0; z-index: 29; will-change: transform, opacity; }
+.aqs__note .icon { width: 20px; height: 20px; display: block; }
+.aqs__flake {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  z-index: 29;
+  will-change: transform, opacity;
+}
+
+/* chữ nhỏ: số liệu đang điều khiển bể + gợi ý cho ăn (nền mờ để đọc được trên nước) */
+.aq__hud {
+  position: absolute;
+  z-index: 50;
+  top: calc(var(--sp-2) + clamp(14px, 7%, 40px));
+  left: var(--sp-3);
+  display: flex;
+  gap: var(--sp-3);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 20, 35, .45);
+  font-size: var(--fs-xs);
+  color: #e3f6ff;
+  pointer-events: none;
+}
+.aq__hud .is-warn { color: #ffcc80; }
+.aq__hint {
+  position: absolute;
+  z-index: 50;
+  left: 50%;
+  bottom: clamp(24px, 20%, 90px);
+  transform: translateX(-50%);
+  padding: 2px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 20, 35, .45);
+  font-size: var(--fs-xs);
+  color: #e3f6ff;
+  pointer-events: none;
+  transition: opacity .6s;
+}
+.aq__hint.is-gone { opacity: 0; }
