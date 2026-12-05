@@ -18,14 +18,20 @@ Ctrl+C để dừng (tự gỡ adb reverse).
 """
 import argparse
 import asyncio
+import faulthandler
 import logging
 import os
+import signal
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sscpc.core.app import run  # noqa: E402
 from sscpc.platform import NAMES as PLATFORMS, load_platform  # noqa: E402
+
+# Ctrl+C / SIGTERM: quá bấy nhiêu giây mà chưa dừng xong thì thoát cưỡng bức (xem cuối file)
+STOP_GRACE_SEC = 8
 
 
 def _latlon(s):
@@ -103,7 +109,25 @@ if __name__ == "__main__":
                         format="%(asctime)s %(name)-10s %(message)s", datefmt="%H:%M:%S")
     if conf:
         logging.getLogger("ssc").info("Tuỳ chọn từ %s: %s", CONF, " ".join(conf))
+    # Lần đầu Ctrl+C / SIGTERM: dừng gọn; quá STOP_GRACE_SEC chưa thoát (một lệnh / luồng nền bị kẹt) hoặc
+    # Ctrl+C lần hai → in stack mọi luồng (để biết kẹt ở đâu) rồi thoát ngay. Linux / macOS: `kill -USR1 <pid>`
+    # in stack mà không dừng server.
+    if hasattr(signal, "SIGUSR1"):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
+
+    def force_exit(code, why):
+        logging.getLogger("ssc").warning("%s — thoát ngay. Stack các luồng:", why)
+        faulthandler.dump_traceback(all_threads=True)
+        os._exit(code)
+
+    def on_signal(first):
+        if not first:
+            force_exit(130, "Ctrl+C lần hai")
+        t = threading.Timer(STOP_GRACE_SEC, force_exit, (1, "Dừng quá %d s" % STOP_GRACE_SEC))
+        t.daemon = True
+        t.start()
+
     try:
-        asyncio.run(run(a, load_platform(a.platform)))
+        asyncio.run(run(a, load_platform(a.platform), on_signal))
     except KeyboardInterrupt:
         pass
