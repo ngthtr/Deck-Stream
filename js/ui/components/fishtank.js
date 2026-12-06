@@ -573,7 +573,7 @@ export function createFishTank(el, opts) {
     render();
   }
 
-  observeSize(el, layout);
+  const stopResize = observeSize(el, layout);
 
   return {
     /** Dữ liệu điều khiển bể (chỉ đổi mục tiêu; chuyển động nội suy dần) */
@@ -596,6 +596,17 @@ export function createFishTank(el, opts) {
         cancelAnimationFrame(raf);
         raf = 0;
       }
+    },
+    destroy() {
+      running = false;
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      stopResize();
+      clearCreatures();
+      el.innerHTML = '';
+      el.classList.remove('tank', 'is-hot', 'is-danger', 'is-offline');
     },
   };
 }

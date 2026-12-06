@@ -19,7 +19,7 @@ import { mountControls } from './ui/pages/controls.js';
 import { mountAi } from './ui/pages/ai.js';
 import { mountClock } from './ui/pages/clock.js';
 import { mountDevices } from './ui/pages/devices.js';
-import { mountAquarium } from './ui/pages/aquarium.js';
+import { mountScreensaver } from './ui/pages/screensaver.js';
 import { mountDim } from './ui/dim.js';
 import { setupWakeLock, setupBurnInShift, setupVisibilityClass, setupViewportUnits } from './ui/device.js';
 
@@ -56,7 +56,7 @@ function boot() {
   const app = document.getElementById('app');
   const pageEls = Array.prototype.slice.call(document.querySelectorAll('.page'));
   const mounts = { overview: mountOverview, controls: mountControls, ai: mountAi, clock: mountClock, devices: mountDevices,
-    aquarium: mountAquarium };
+    screensaver: mountScreensaver };
   const pages = pageEls.map((el) => mounts[el.getAttribute('data-page')](el, store));
 
   mountShell(app, store);

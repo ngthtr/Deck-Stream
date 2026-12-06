@@ -3038,3 +3038,594 @@ button.knob__btn:active { background: var(--placeholder); }
   transition: opacity .6s;
 }
 .aq__hint.is-gone { opacity: 0; }
+
+/* ==========================================================================
+   TRANG MÀN HÌNH CHỜ — BỘ SƯU TẬP (js/ui/pages/screensaver.js)
+   ========================================================================== */
+.ss {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--card);
+}
+.ss__stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* Thanh chọn màn hình chờ gọn ở góc trên phải — tự dịu đi khi không chạm */
+.ss__bar {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: rgba(18, 18, 18, .78);
+  border: 1px solid var(--line);
+  opacity: .52;
+  transition: opacity .25s var(--ease);
+}
+.ss__bar:hover,
+.ss__bar:focus-within,
+.ss__bar:active {
+  opacity: 1;
+}
+.ss__nav,
+.ss__pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.ss__nav {
+  min-width: 36px;
+  padding: 0;
+  color: var(--text-2);
+}
+.ss__nav .icon {
+  width: 16px;
+  height: 16px;
+}
+.ss__pick {
+  gap: 6px;
+  padding: 0 10px;
+  max-width: 56vw;
+}
+.ss__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss__chev {
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.ss__nav:hover,
+.ss__pick:hover {
+  background: rgba(255, 255, 255, .08);
+  color: var(--text);
+}
+.ss__nav:focus-visible,
+.ss__pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ==========================================================================
+   MÀN HÌNH CHỜ Ô TÔ NÉT ĐƠN (js/ui/components/screensavers/vehicles/*.js)
+   Phong cách tối giản đồng bộ hoàn toàn với app & linh vật: đơn sắc, nét vẽ đơn.
+   ========================================================================== */
+.vss-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--card);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.vss-stage:focus { outline: none; }
+.vss-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.vss__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---- Nét vẽ xe (tôn vinh chi tiết thật bằng 3 độ dày nét đơn) ---- */
+.v-stroke {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-sub {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-fine {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-tread {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.v-dot { fill: var(--text-2); stroke: none; }
+
+/* Điểm nhấn tiết chế: đèn pha (--accent), đèn định vị / lò xo (--warn), đèn hậu / kẹp phanh (--danger) */
+.v-accent-stroke {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-accent-dot { fill: var(--accent); stroke: none; }
+.v-warn-stroke {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-warn-dot { fill: var(--warn); stroke: none; }
+.v-tail {
+  fill: var(--danger);
+  stroke: var(--danger);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.v-solid { fill: var(--card); }
+.v-glass { fill: var(--bg); }
+.v-rotor {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.4;
+  stroke-dasharray: 4 3;
+  transition: stroke .2s var(--ease);
+}
+.v-caliper {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.vss.is-boost .v-rotor { stroke: var(--warn); }
+
+/* Phuộc nhún lộ thiên cho Ford F-150 Raptor */
+.v-strut-arm {
+  stroke: var(--text-2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.v-strut-coil {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- Bối cảnh parallax nét đơn (độ tương phản thấp hơn xe để xe luôn nổi bật) ---- */
+.v-moon {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .42;
+}
+.v-star {
+  fill: var(--text-2);
+  stroke: none;
+  opacity: .38;
+}
+.v-cloud {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .75;
+}
+.v-cloud-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: .45;
+}
+.v-mtn-far {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: .5;
+}
+.v-mtn-near {
+  fill: var(--card);
+  stroke: var(--line);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  opacity: .85;
+}
+.v-tree,
+.v-rock,
+.v-pole {
+  fill: var(--card);
+  stroke: var(--text-2);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .78;
+}
+.v-tree-bough {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .8;
+}
+.v-tree-trunk,
+.v-tree-detail {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .78;
+}
+.v-pole-head {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-pole-glow {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 6;
+  opacity: .42;
+}
+.v-sign-warn {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-guardrail {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: .8;
+}
+.v-guardrail-posts {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.8;
+  opacity: .65;
+}
+.v-road-fill {
+  fill: var(--card);
+  stroke: none;
+}
+.v-road-line {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-road-sub {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.4;
+  opacity: .65;
+}
+.v-road-dash {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: .62;
+}
+.v-road-tex {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: .6;
+}
+.v-fg-tick {
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: .42;
+}
+.v-shadow {
+  stroke: var(--bg);
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: .85;
+}
+.v-wind {
+  stroke: var(--text-2);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.v-puff {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+}
+.v-puff--diesel {
+  stroke: var(--text-2);
+  stroke-width: 1.9;
+}
+.v-puff--drift {
+  stroke: var(--accent);
+  stroke-width: 1.7;
+}
+.v-puff--spray {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+}
+.v-pebble {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ---- Mưa bão giông & sấm chớp (chế độ storm) ---- */
+.v-rain {
+  stroke: var(--text-2);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  opacity: .52;
+}
+.v-rain--heavy {
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  opacity: .72;
+}
+.v-bolt-main {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-bolt-branch {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.vss--storm .v-cloud {
+  stroke: var(--text-2);
+  stroke-width: 1.9;
+  opacity: .85;
+}
+/* Đèn pha & đèn nóc luôn bật xuyên mưa bão */
+.vss--storm .v-headlight-beam,
+.vss--storm .v-lightbar-beam {
+  opacity: .72;
+}
+/* Nhịp chớp sét làm bừng sáng bầu trời, mây và đỉnh núi */
+.vss--storm.is-lightning {
+  background: #1b1b1b;
+}
+.vss--storm.is-lightning .v-cloud,
+.vss--storm.is-lightning .v-mtn-far,
+.vss--storm.is-lightning .v-mtn-near {
+  stroke: var(--accent);
+  opacity: 1;
+}
+
+/* ---- Bão tuyết & Cầu treo ---- */
+.v-snow {
+  fill: var(--text-2);
+  stroke: none;
+  opacity: .72;
+}
+.v-snow--bright {
+  fill: var(--text);
+  opacity: .92;
+}
+.v-snow-cap {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .88;
+}
+.v-fuji-snow {
+  fill: var(--text);
+  stroke: var(--text);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  opacity: .92;
+}
+.v-fuji-ridge {
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: .55;
+}
+.vss--snow .v-headlight-beam,
+.vss--snow .v-lightbar-beam {
+  opacity: .68;
+}
+.v-bridge-tower {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  opacity: .85;
+}
+.v-bridge-cable {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.0;
+  opacity: .82;
+}
+.v-bridge-susp {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.1;
+  opacity: .68;
+}
+
+/* ---- Tàu hỏa & Chuyển động cơ khí ---- */
+.v-catenary {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.3;
+  opacity: .75;
+}
+.v-viaduct {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.8;
+  opacity: .75;
+}
+.v-rod {
+  stroke: var(--accent);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.v-chain {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3.2;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.vss.is-spark .v-panto-spark {
+  opacity: 1;
+}
+.m-jewel {
+  fill: var(--danger);
+  stroke: none;
+}
+
+/* ---- Hiệu ứng tương tác chạm (nháy đèn, đèn nóc LED, lửa turbo, còi hơi) ---- */
+.v-fx {
+  opacity: 0;
+  transition: opacity .16s var(--ease);
+}
+.vss.is-flash .v-headlight-beam,
+.vss.is-flash .v-lightbar-beam,
+.vss.is-flash .v-horn-waves {
+  opacity: 1;
+}
+.vss.is-boost .v-exhaust-flame {
+  opacity: 1;
+}
+.v-beam {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 18 10;
+  stroke-linecap: round;
+  opacity: .85;
+}
+.v-beam-bright {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.4;
+  stroke-dasharray: 24 8;
+  stroke-linecap: round;
+  opacity: .95;
+}
+.v-beam-soft {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.4;
+  stroke-dasharray: 12 12;
+  stroke-linecap: round;
+  opacity: .55;
+}
+.v-flame-outer {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-flame-inner {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-horn-arc {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+/* Gợi ý chạm nhỏ ở đáy, tự ẩn sau vài giây */
+.vss__hint {
+  position: absolute;
+  z-index: 50;
+  left: 50%;
+  bottom: var(--sp-3);
+  transform: translateX(-50%);
+  padding: 2px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, .55);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity .6s var(--ease);
+}
+.vss__hint.is-gone { opacity: 0; }

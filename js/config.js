@@ -105,7 +105,13 @@ export const CONFIG = Object.freeze({
     autoStart: true,
   }),
 
-  /** Bể cá (trang cuối): số cá tự theo diện tích màn hình trong khoảng [fishMin, fishMax] */
+  /** Màn hình chờ (tab cuối — bộ sưu tập) */
+  screensaver: Object.freeze({
+    fps: 45,
+    hintMs: 5000,
+  }),
+
+  /** Bể cá (trong bộ sưu tập màn hình chờ): số cá tự theo diện tích màn hình trong khoảng [fishMin, fishMax] */
   aquarium: Object.freeze({
     fps: 30, // máy yếu: giảm xuống 20
     fishMin: 5,
@@ -128,6 +134,7 @@ export const CONFIG = Object.freeze({
 
   storageKeys: Object.freeze({
     page: 'ssc.page',
+    screensaver: 'ssc.screensaver', // màn hình chờ đang chọn ở tab cuối
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',
     pomodoroPreset: 'ssc.pomodoroPreset', // chỉ số bộ thời lượng đang chọn

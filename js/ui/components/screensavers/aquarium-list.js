@@ -1,14 +1,11 @@
-// aquarium.js — TRANG 6: bể cá làm cảnh nhiều màu (riêng trang này không theo phong cách tối giản), "sống" theo số liệu PC.
-//   cá bơi nhanh / chậm theo % CPU · bọt khí theo lưu lượng mạng · nhạc đang phát → cá nhún, nốt nhạc nổi
-//   CPU nóng → máy sưởi bốc hơi (vàng / đỏ) · mất kết nối → cá lờ đờ, tắt sục khí
-//   Chạm vào bể = thả thức ăn. Chỉ chạy hoạt cảnh khi trang đang hiển thị; giảm chuyển động → cảnh tĩnh.
+// aquarium-list.js — Bộ sưu tập màn hình chờ Bể cá (tách riêng từ trang bể cá cũ).
 
-import { CONFIG } from '../../config.js';
-import { STATUS } from '../../data/protocol.js';
-import { level } from '../../data/selectors.js';
-import { refs, setText, toggleClass, reducedMotion } from '../dom.js';
-import { fmtRate } from '../format.js';
-import { createFishTank } from '../components/fishtank.js';
+import { CONFIG } from '../../../config.js';
+import { STATUS } from '../../../data/protocol.js';
+import { level } from '../../../data/selectors.js';
+import { refs, setText, toggleClass, reducedMotion } from '../../dom.js';
+import { fmtRate } from '../../format.js';
+import { createFishTank } from '../fishtank.js';
 
 const TEMPLATE =
   '<div class="aq" data-ref="tank" role="button" tabindex="0" aria-label="Aquarium — tap to feed the fish">' +
@@ -16,19 +13,18 @@ const TEMPLATE =
   '<div class="aq__hint" data-ref="hint">Tap to feed</div>' +
   '</div>';
 
-/**
- * @param {HTMLElement} root
- * @param {ReturnType<import('../../data/store.js').createStore>} store
- */
-export function mountAquarium(root, store) {
-  root.innerHTML = TEMPLATE;
-  const r = refs(root);
+function sameData(a, b) {
+  return !!b && a.cpu === b.cpu && a.temp === b.temp && a.net === b.net && a.down === b.down &&
+    a.playing === b.playing && a.online === b.online;
+}
+
+function mountCoralReef(stage, store) {
+  stage.innerHTML = TEMPLATE;
+  const r = refs(stage);
   const cfg = CONFIG.aquarium;
   const tank = createFishTank(r.tank, { fps: cfg.fps, fishMin: cfg.fishMin, fishMax: cfg.fishMax });
-  let active = false;
 
-  // ---------------------------------------------------------------- dữ liệu → bể
-  store.subscribe(
+  const unsub = store.subscribe(
     (s) => {
       const st = s.stats;
       const m = s.media;
@@ -56,41 +52,53 @@ export function mountAquarium(root, store) {
     { equal: sameData }
   );
 
-  // ---------------------------------------------------------------- cho ăn
   let hinted = false;
+  let hintTimer = 0;
   function hideHint() {
     if (hinted) return;
     hinted = true;
     toggleClass(r.hint, 'is-gone', true);
   }
-  r.tank.addEventListener('click', (e) => {
+  function onClick(e) {
     const b = r.tank.getBoundingClientRect();
     tank.feed(e.clientX - b.left, e.clientY - b.top);
     hideHint();
-  });
-  r.tank.addEventListener('keydown', (e) => {
+  }
+  function onKey(e) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       tank.feed();
       hideHint();
     }
-  });
-  let hintTimer = 0;
+  }
+  r.tank.addEventListener('click', onClick);
+  r.tank.addEventListener('keydown', onKey);
 
   return {
     setActive(on) {
-      active = on;
       tank.setRunning(on && !reducedMotion());
       clearTimeout(hintTimer);
       if (on && !hinted) hintTimer = setTimeout(hideHint, cfg.hintMs);
     },
-    get active() {
-      return active;
+    destroy() {
+      clearTimeout(hintTimer);
+      r.tank.removeEventListener('click', onClick);
+      r.tank.removeEventListener('keydown', onKey);
+      if (typeof unsub === 'function') unsub();
+      tank.destroy();
+      stage.innerHTML = '';
     },
   };
 }
 
-function sameData(a, b) {
-  return !!b && a.cpu === b.cpu && a.temp === b.temp && a.net === b.net && a.down === b.down &&
-    a.playing === b.playing && a.online === b.online;
-}
+export const AQUARIUM_COLLECTION = {
+  id: 'aquarium',
+  name: 'Aquarium',
+  items: [
+    {
+      id: 'aquarium.reef',
+      name: 'Coral Reef Tank',
+      mount: mountCoralReef,
+    },
+  ],
+};
