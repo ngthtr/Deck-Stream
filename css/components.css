@@ -3239,74 +3239,155 @@ button.knob__btn:active { background: var(--placeholder); }
   stroke-linejoin: round;
 }
 
-/* ---- Bối cảnh parallax nét đơn (độ tương phản thấp hơn xe để xe luôn nổi bật) ---- */
-.v-moon {
+/* ---- Bối cảnh parallax nét đơn (rõ nét, phân lớp sâu, xe vẫn là tâm điểm) ---- */
+.v-sun-core {
   fill: none;
-  stroke: var(--text-2);
+  stroke: var(--warn);
+  stroke-width: 2;
+  opacity: .9;
+}
+.v-sun-rays {
+  fill: none;
+  stroke: var(--warn);
   stroke-width: 1.5;
   stroke-linecap: round;
+  opacity: .72;
+}
+.v-bird {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: .42;
+}
+.v-moon {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .68;
 }
 .v-star {
-  fill: var(--text-2);
+  fill: var(--text);
   stroke: none;
-  opacity: .38;
+  opacity: .52;
 }
 .v-cloud {
   fill: none;
   stroke: var(--line);
-  stroke-width: 1.6;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: .75;
+  opacity: .82;
 }
 .v-cloud-line {
   fill: none;
   stroke: var(--line);
-  stroke-width: 1.2;
+  stroke-width: 1.25;
   stroke-linecap: round;
-  opacity: .45;
+  opacity: .52;
 }
 .v-mtn-far {
   fill: none;
   stroke: var(--line);
-  stroke-width: 1.5;
+  stroke-width: 1.65;
   stroke-linejoin: round;
-  opacity: .5;
+  opacity: .62;
 }
 .v-mtn-near {
   fill: var(--card);
-  stroke: var(--line);
-  stroke-width: 1.7;
+  stroke: var(--text-2);
+  stroke-width: 1.75;
   stroke-linejoin: round;
-  opacity: .85;
+  opacity: .72;
 }
 .v-tree,
 .v-rock,
 .v-pole {
   fill: var(--card);
   stroke: var(--text-2);
-  stroke-width: 1.8;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: .78;
+  opacity: .88;
 }
 .v-tree-bough {
   fill: none;
   stroke: var(--text-2);
-  stroke-width: 1.75;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: .8;
+  opacity: .88;
 }
 .v-tree-trunk,
 .v-tree-detail {
   fill: none;
   stroke: var(--line);
-  stroke-width: 1.4;
+  stroke-width: 1.45;
   stroke-linecap: round;
   stroke-linejoin: round;
+  opacity: .86;
+}
+/* Sắc hoa mùa xuân (--accent) và lá vàng mùa thu (--warn) phân biệt rõ rệt */
+.v-blossom {
+  fill: var(--card);
+  stroke: var(--accent);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .88;
+}
+.v-blossom-soft {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  opacity: .62;
+}
+.v-blossom-dot {
+  fill: var(--text);
+  stroke: none;
+  opacity: .78;
+}
+.v-autumn-leaf {
+  fill: var(--card);
+  stroke: var(--warn);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .88;
+}
+.v-autumn-detail {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  opacity: .6;
+}
+.v-leaf {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: .78;
+}
+.v-leaf--bright {
+  fill: var(--warn);
+  stroke: var(--warn);
+  stroke-width: 1;
+  opacity: .72;
+}
+.v-petal {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  opacity: .8;
+}
+.v-petal--bright {
+  fill: var(--text);
+  stroke: var(--accent);
+  stroke-width: 1;
   opacity: .78;
 }
 .v-pole-head {
@@ -3416,50 +3497,53 @@ button.knob__btn:active { background: var(--placeholder); }
   stroke-linecap: round;
 }
 
-/* ---- Mưa bão giông & sấm chớp (chế độ storm) ---- */
+/* ---- Mưa bão giông & sấm chớp gắt (chế độ storm) ---- */
 .v-rain {
   stroke: var(--text-2);
-  stroke-width: 1.25;
+  stroke-width: 1.55;
   stroke-linecap: round;
-  opacity: .52;
+  opacity: .72;
 }
 .v-rain--heavy {
   stroke: var(--accent);
-  stroke-width: 1.7;
-  opacity: .72;
+  stroke-width: 2.3;
+  opacity: .94;
 }
 .v-bolt-main {
   fill: none;
   stroke: var(--text);
-  stroke-width: 3.4;
+  stroke-width: 4.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .v-bolt-branch {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.8;
+  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .vss--storm .v-cloud {
   stroke: var(--text-2);
-  stroke-width: 1.9;
-  opacity: .85;
+  stroke-width: 2.2;
+  opacity: .94;
 }
-/* Đèn pha & đèn nóc luôn bật xuyên mưa bão */
+/* Đèn pha & đèn nóc luôn bật sáng rực xuyên mưa bão */
 .vss--storm .v-headlight-beam,
 .vss--storm .v-lightbar-beam {
-  opacity: .72;
+  opacity: .88;
 }
-/* Nhịp chớp sét làm bừng sáng bầu trời, mây và đỉnh núi */
+/* Nhịp chớp sét làm bừng sáng mạnh bầu trời, mây, núi, sóng và cầu */
 .vss--storm.is-lightning {
-  background: #1b1b1b;
+  background: #282c34;
 }
 .vss--storm.is-lightning .v-cloud,
 .vss--storm.is-lightning .v-mtn-far,
-.vss--storm.is-lightning .v-mtn-near {
-  stroke: var(--accent);
+.vss--storm.is-lightning .v-mtn-near,
+.vss--storm.is-lightning .v-water-wave,
+.vss--storm.is-lightning .v-bridge-cable,
+.vss--storm.is-lightning .v-bridge-tower {
+  stroke: var(--text);
   opacity: 1;
 }
 
@@ -3467,19 +3551,19 @@ button.knob__btn:active { background: var(--placeholder); }
 .v-snow {
   fill: var(--text-2);
   stroke: none;
-  opacity: .72;
+  opacity: .84;
 }
 .v-snow--bright {
   fill: var(--text);
-  opacity: .92;
+  opacity: 1;
 }
 .v-snow-cap {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.8;
+  stroke-width: 2.0;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: .88;
+  opacity: .94;
 }
 .v-fuji-snow {
   fill: var(--text);
@@ -3496,27 +3580,50 @@ button.knob__btn:active { background: var(--placeholder); }
   opacity: .55;
 }
 .vss--snow .v-headlight-beam,
-.vss--snow .v-lightbar-beam {
-  opacity: .68;
+.vss--snow .v-lightbar-beam,
+.vss.is-weather-beams .v-headlight-beam,
+.vss.is-weather-beams .v-lightbar-beam {
+  opacity: .88;
 }
 .v-bridge-tower {
   fill: none;
   stroke: var(--text-2);
-  stroke-width: 2.2;
+  stroke-width: 2.3;
   stroke-linejoin: round;
-  opacity: .85;
+  opacity: .92;
 }
 .v-bridge-cable {
   fill: none;
   stroke: var(--text-2);
-  stroke-width: 2.0;
-  opacity: .82;
+  stroke-width: 2.1;
+  opacity: .88;
 }
 .v-bridge-susp {
   fill: none;
   stroke: var(--line);
-  stroke-width: 1.1;
+  stroke-width: 1.25;
+  opacity: .76;
+}
+.v-water-horizon {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
   opacity: .68;
+}
+.v-water-wave {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: .62;
+}
+.v-water-boat {
+  fill: var(--card);
+  stroke: var(--text-2);
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .9;
 }
 
 /* ---- Tàu hỏa & Chuyển động cơ khí ---- */
@@ -3629,3 +3736,27 @@ button.knob__btn:active { background: var(--placeholder); }
   transition: opacity .6s var(--ease);
 }
 .vss__hint.is-gone { opacity: 0; }
+
+/* Nhãn hành trình tinh gọn góc trên trái (hiển thị mùa & địa điểm hiện tại) */
+.vss__badge {
+  position: absolute;
+  z-index: 50;
+  top: var(--sp-2);
+  left: var(--sp-2);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(18, 18, 18, .76);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: .56;
+  transition: opacity .45s var(--ease), color .45s var(--ease), border-color .45s var(--ease);
+}
+.vss__badge.is-changing {
+  opacity: .94;
+  color: var(--text);
+  border-color: var(--accent);
+}

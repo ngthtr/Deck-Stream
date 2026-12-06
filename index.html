@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="css/components.css">
 </head>
 <body>
-  <div class="app" id="app" data-conn="connecting" data-page="overview">
+  <div class="app" id="app" data-conn="connecting" data-page="screensaver">
     <header class="statusbar" id="statusbar" role="button" tabindex="0" aria-label="Toggle full screen" title="Tap to toggle full screen">
       <span class="sb__time" data-ref="time">--:--</span>
       <span class="sb__host" data-ref="host">Looking for PC…</span>
@@ -34,12 +34,12 @@
     </header>
 
     <main class="pager" id="pager">
+      <section class="page" data-page="screensaver" aria-label="Screensavers"></section>
       <section class="page" data-page="overview" aria-label="Overview"></section>
       <section class="page" data-page="controls" aria-label="Controls"></section>
       <section class="page" data-page="ai" aria-label="AI usage"></section>
       <section class="page" data-page="clock" aria-label="Clock and timer"></section>
       <section class="page" data-page="devices" aria-label="Android devices"></section>
-      <section class="page" data-page="screensaver" aria-label="Screensavers"></section>
     </main>
 
     <div class="offline" id="offline" aria-live="polite">

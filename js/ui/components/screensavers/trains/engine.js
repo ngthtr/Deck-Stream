@@ -4,13 +4,26 @@
 //   2. Đầu máy hơi nước 4-6-4: buồng khói tán đinh, chuông đồng, hành lang hông, ống dẫn hơi,
 //      cabin cửa vòm, toa than 2 giá chuyển hướng, bánh nan hoa có đối trọng + cơ cấu thanh truyền & con trượt thực.
 
-import { observeSize } from '../../../dom.js';
-import { CLOUD_SHAPES, PROP_SHAPES, buildMountainPath } from '../vehicles/environment.js';
+import { observeSize, clamp } from '../../../dom.js';
+import {
+  CLOUD_SHAPES,
+  SUN_MARKUP,
+  BIRD_PATH,
+  PROP_SHAPES,
+  buildMountainPath,
+  buildSnowCapPath,
+  buildBridgeStructure,
+  buildWaterLayer,
+} from '../vehicles/environment.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIND_COUNT = 16;
 const PUFF_COUNT = 26;
-const RAIN_COUNT = 38;
+const RAIN_COUNT = 72;
+const SNOW_COUNT = 78;
+const LEAF_COUNT = 18;
+const PETAL_COUNT = 20;
+const BIRD_COUNT = 5;
 
 function svgEl(tag, attrs, html) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -25,19 +38,27 @@ function svgEl(tag, attrs, html) {
 function makeBolt(startX, startY, endY) {
   let x = startX;
   let y = startY;
-  const segs = 7;
+  const segs = 9;
   const dy = (endY - startY) / segs;
   let main = 'M' + x.toFixed(1) + ' ' + y.toFixed(1);
   let branch = '';
   for (let i = 1; i <= segs; i++) {
-    x += (Math.random() - 0.45) * 44;
+    x += (Math.random() - 0.48) * 64;
     y = startY + i * dy;
     main += ' L' + x.toFixed(1) + ' ' + y.toFixed(1);
-    if (i === 2 || i === 4) {
-      const dir = i === 2 ? -1 : 1;
+    if (i === 2 || i === 4 || i === 6) {
+      const dir = i === 4 ? 1 : -1;
+      const bx1 = x + dir * (24 + Math.random() * 34);
+      const by1 = y + dy * 0.8;
+      const bx2 = bx1 + dir * (20 + Math.random() * 28);
+      const by2 = by1 + dy * 0.75;
       branch += ' M' + x.toFixed(1) + ' ' + y.toFixed(1) +
-        ' L' + (x + dir * 24).toFixed(1) + ' ' + (y + dy * 0.7).toFixed(1) +
-        ' L' + (x + dir * 42).toFixed(1) + ' ' + (y + dy * 1.3).toFixed(1);
+        ' L' + bx1.toFixed(1) + ' ' + by1.toFixed(1) +
+        ' L' + bx2.toFixed(1) + ' ' + by2.toFixed(1);
+      if (i === 2 || i === 4) {
+        branch += ' M' + bx1.toFixed(1) + ' ' + by1.toFixed(1) +
+          ' L' + (bx1 - dir * (14 + Math.random() * 18)).toFixed(1) + ' ' + (by1 + dy * 0.7).toFixed(1);
+      }
     }
   }
   return { main, branch };
@@ -267,10 +288,139 @@ export function createTrainScene(el, scene, opts) {
   opts = opts || {};
   const fps = opts.fps || 45;
   const isSteam = scene.train === 'steam';
-  const isStorm = !!scene.storm;
 
   el.classList.add('vss', 'vss--train');
-  if (isStorm) el.classList.add('vss--storm');
+
+  // ---------------------------------------------------------------- Hành trình nhiều chặng (Địa hình + Mùa + Thời tiết)
+  const rawJourney = (scene.journey && scene.journey.length)
+    ? scene.journey
+    : [{
+        id: 'default',
+        label: scene.name || '',
+        season: 'summer',
+        weather: scene.storm ? 'storm' : 'clear',
+        sky: scene.storm ? 'storm' : 'moon',
+        fuji: !!scene.fuji,
+        length: 8000,
+        mountainKind: scene.mountainKind || 'alpine',
+        mountainAmp: scene.mountainAmp || 125,
+        water: 'none',
+        bridge: null,
+        props: scene.props || ['pine', 'oak', 'pineSmall', 'cypress'],
+      }];
+
+  let journeyAcc = 0;
+  const stages = rawJourney.map((st, idx) => {
+    const len = st.length || 6000;
+    const start = journeyAcc;
+    journeyAcc += len;
+    return {
+      id: st.id || ('stage-' + idx),
+      label: st.label || '',
+      season: st.season || 'summer',
+      weather: st.weather || 'clear',
+      sky: st.sky || (st.weather === 'storm' || st.weather === 'rain' ? 'storm' : 'moon'),
+      fuji: !!st.fuji,
+      snowCap: !!st.snowCap,
+      birds: !!st.birds,
+      index: idx,
+      start,
+      end: journeyAcc,
+      length: len,
+      mountainKind: st.mountainKind || scene.mountainKind || 'alpine',
+      mountainAmp: st.mountainAmp || scene.mountainAmp || 120,
+      water: st.water || 'none',
+      bridge: st.bridge || null,
+      bridgeStart: st.bridge ? start + len * 0.14 : -1,
+      bridgeEnd: st.bridge ? start + len * 0.86 : -1,
+      props: (st.props && st.props.length) ? st.props : (scene.props || ['pine', 'oak', 'pineSmall', 'cypress']),
+    };
+  });
+  const journeyTotal = journeyAcc;
+  const stageCount = stages.length;
+
+  let hasRain = false;
+  let hasStorm = false;
+  let hasSnow = false;
+  let hasAutumn = false;
+  let hasSpring = false;
+  let hasBirds = false;
+  let hasFuji = false;
+  let hasOcean = false;
+  let hasRiver = false;
+  for (let i = 0; i < stageCount; i++) {
+    const st = stages[i];
+    if (st.weather === 'rain' || st.weather === 'storm') hasRain = true;
+    if (st.weather === 'storm') hasStorm = true;
+    if (st.weather === 'snow') hasSnow = true;
+    if (st.season === 'autumn') hasAutumn = true;
+    if (st.season === 'spring') hasSpring = true;
+    if (st.birds) hasBirds = true;
+    if (st.fuji) hasFuji = true;
+    if (st.water === 'ocean') hasOcean = true;
+    if (st.water === 'river') hasRiver = true;
+  }
+
+  function smoothstep(t) {
+    const c = clamp(t, 0, 1);
+    return c * c * (3 - 2 * c);
+  }
+  function wrapMod(x, period) {
+    return ((x % period) + period) % period;
+  }
+  function wrapSigned(dx, period) {
+    return wrapMod(dx + period * 0.5, period) - period * 0.5;
+  }
+  function stageAt(wx) {
+    if (stageCount === 1) return stages[0];
+    const m = wrapMod(wx, journeyTotal);
+    for (let i = 0; i < stageCount; i++) {
+      if (m < stages[i].end) return stages[i];
+    }
+    return stages[stageCount - 1];
+  }
+  function isOnBridge(wx) {
+    const m = wrapMod(wx, journeyTotal);
+    for (let i = 0; i < stageCount; i++) {
+      const st = stages[i];
+      if (st.bridge && m >= st.bridgeStart - 120 && m <= st.bridgeEnd + 120) return true;
+    }
+    return false;
+  }
+
+  const stageWeightBuf = new Array(stageCount);
+  function computeStageWeights(wx) {
+    for (let i = 0; i < stageCount; i++) stageWeightBuf[i] = 0;
+    if (stageCount === 1) {
+      stageWeightBuf[0] = 1;
+      return;
+    }
+    const m = wrapMod(wx, journeyTotal);
+    let idx = stageCount - 1;
+    for (let i = 0; i < stageCount; i++) {
+      if (m < stages[i].end) {
+        idx = i;
+        break;
+      }
+    }
+    const st = stages[idx];
+    const fadeHalf = Math.min(720, st.length * 0.22);
+    const distFromStart = m - st.start;
+    const distToEnd = st.end - m;
+    if (distFromStart < fadeHalf) {
+      const prevIdx = (idx - 1 + stageCount) % stageCount;
+      const t = smoothstep(0.5 + (distFromStart / (fadeHalf * 2)));
+      stageWeightBuf[idx] = t;
+      stageWeightBuf[prevIdx] = 1 - t;
+    } else if (distToEnd < fadeHalf) {
+      const nextIdx = (idx + 1) % stageCount;
+      const t = smoothstep(0.5 - (distToEnd / (fadeHalf * 2)));
+      stageWeightBuf[idx] = 1 - t;
+      stageWeightBuf[nextIdx] = t;
+    } else {
+      stageWeightBuf[idx] = 1;
+    }
+  }
 
   const svg = svgEl('svg', {
     class: 'vss__svg',
@@ -279,27 +429,49 @@ export function createTrainScene(el, scene, opts) {
     focusable: 'false',
   });
 
-  // Lớp 0: Trăng sao
+  // Lớp 0: Bầu trời động — Mặt trời · Trăng sao · Đàn chim trời
   const skyLayer = svgEl('g', { class: 'vss__sky' });
-  const moonEl = !isStorm
-    ? svgEl('path', { class: 'v-moon', d: 'M8 -14 A14 14 0 1 0 14 8 A11 11 0 1 1 8 -14 Z' })
-    : null;
-  if (moonEl) skyLayer.appendChild(moonEl);
+  const sunGroup = svgEl('g', { class: 'vss__sun', opacity: 0 });
+  const sunSpin = svgEl('g', null, SUN_MARKUP);
+  sunGroup.appendChild(sunSpin);
+  skyLayer.appendChild(sunGroup);
+
+  const moonGroup = svgEl('g', { class: 'vss__moon-sky', opacity: 0 });
+  const moonEl = svgEl('path', { class: 'v-moon', d: 'M8 -14 A14 14 0 1 0 14 8 A11 11 0 1 1 8 -14 Z' });
+  moonGroup.appendChild(moonEl);
   const stars = [];
-  if (!isStorm) {
-    const seeds = [[-0.42, 0.13], [-0.26, 0.21], [-0.1, 0.1], [0.06, 0.17], [0.22, 0.11], [0.38, 0.22], [-0.34, 0.28], [0.16, 0.26]];
-    for (let i = 0; i < seeds.length; i++) {
-      const s = svgEl('circle', { class: 'v-star', cx: 0, cy: 0, r: i % 2 ? 1.0 : 1.5 });
-      skyLayer.appendChild(s);
-      stars.push({ el: s, fx: seeds[i][0], fy: seeds[i][1] });
+  const seeds = [[-0.42, 0.13], [-0.26, 0.21], [-0.1, 0.1], [0.06, 0.17], [0.22, 0.11], [0.38, 0.22], [-0.34, 0.28], [0.16, 0.26]];
+  for (let i = 0; i < seeds.length; i++) {
+    const s = svgEl('circle', { class: 'v-star', cx: 0, cy: 0, r: i % 2 ? 1.1 : 1.6 });
+    moonGroup.appendChild(s);
+    stars.push({ el: s, fx: seeds[i][0], fy: seeds[i][1] });
+  }
+  skyLayer.appendChild(moonGroup);
+
+  const birdsLayer = hasBirds ? svgEl('g', { class: 'vss__birds', opacity: 0 }) : null;
+  const birds = [];
+  if (hasBirds) {
+    for (let i = 0; i < BIRD_COUNT; i++) {
+      const b = svgEl('path', { class: 'v-bird', d: BIRD_PATH });
+      birdsLayer.appendChild(b);
+      birds.push({
+        el: b,
+        x: -420 + i * 210 + (i % 2) * 45,
+        band: 0.18 + (i % 3) * 0.1,
+        y: -220,
+        speed: 55 + (i % 3) * 18,
+        scale: 0.72 + (i % 3) * 0.2,
+        phase: i * 1.4,
+      });
     }
+    skyLayer.appendChild(birdsLayer);
   }
   svg.appendChild(skyLayer);
 
-  // Sấm chớp (nếu là cảnh bão)
-  const boltMain = isStorm ? svgEl('path', { class: 'v-bolt-main', opacity: 0 }) : null;
-  const boltBranch = isStorm ? svgEl('path', { class: 'v-bolt-branch', opacity: 0 }) : null;
-  if (isStorm) {
+  // Sấm chớp (hoạt động ở các chặng bão giông)
+  const boltMain = hasStorm ? svgEl('path', { class: 'v-bolt-main', opacity: 0 }) : null;
+  const boltBranch = hasStorm ? svgEl('path', { class: 'v-bolt-branch', opacity: 0 }) : null;
+  if (hasStorm) {
     const lg = svgEl('g', { class: 'vss__lightning' });
     lg.appendChild(boltBranch);
     lg.appendChild(boltMain);
@@ -309,7 +481,7 @@ export function createTrainScene(el, scene, opts) {
   // Mây nhiều tầng
   const cloudsLayer = svgEl('g', { class: 'vss__clouds' });
   const clouds = [];
-  const cloudCount = isStorm ? 8 : 6;
+  const cloudCount = 7;
   for (let i = 0; i < cloudCount; i++) {
     const g = svgEl('g', null, CLOUD_SHAPES[i % CLOUD_SHAPES.length]);
     cloudsLayer.appendChild(g);
@@ -318,81 +490,156 @@ export function createTrainScene(el, scene, opts) {
       x: -600 + i * (1200 / cloudCount),
       y: -260,
       band: i % 4,
-      scale: (isStorm ? 0.95 : 0.78) + (i % 3) * 0.2,
-      speed: (isStorm ? 58 : 26) * (0.75 + (i % 3) * 0.2),
+      scale: 0.8 + (i % 3) * 0.2,
+      speed: 30 * (0.75 + (i % 3) * 0.2),
     });
   }
   svg.appendChild(cloudsLayer);
 
-  // Hậu cảnh núi hùng vĩ: Núi Phú Sĩ & chùa 5 tầng (Shinkansen) HOẶC Dãy Alps tuyết phủ hùng vĩ (Tàu hơi nước)
+  // Hậu cảnh núi từng chặng (pha mờ mượt + đỉnh tuyết mùa đông + Núi Phú Sĩ & chùa 5 tầng)
   const mtnLayer = svgEl('g', { class: 'vss__mountains' });
   const mtnPeriod = 900;
+  const mtnGroups = [];
+  const mtnKeyMap = Object.create(null);
+  const stageMtnIdx = [];
+  for (let i = 0; i < stageCount; i++) {
+    const st = stages[i];
+    const key = st.mountainKind + ':' + st.mountainAmp + ':' + (st.snowCap ? 1 : 0) + ':' + (st.fuji ? 1 : 0);
+    if (mtnKeyMap[key] == null) {
+      const g = svgEl('g', { class: 'vss__mtn-biome', opacity: i === 0 ? 1 : 0 });
+      const farBaseY = isSteam ? -96 : -46;
+      const farGroup = svgEl('g', null);
+      farGroup.appendChild(svgEl('path', {
+        class: 'v-mtn-far',
+        d: buildMountainPath(st.mountainKind, mtnPeriod, farBaseY, st.mountainAmp),
+      }));
+      if (st.snowCap) {
+        const capD = buildSnowCapPath(st.mountainKind, mtnPeriod, farBaseY, st.mountainAmp);
+        if (capD) farGroup.appendChild(svgEl('path', { class: 'v-snow-cap', d: capD }));
+      }
+      g.appendChild(farGroup);
+      let near = null;
+      if (!st.fuji) {
+        near = svgEl('path', {
+          class: 'v-mtn-near',
+          d: buildMountainPath(st.mountainKind, mtnPeriod, isSteam ? -46 : -18, st.mountainAmp * 0.55),
+        });
+        g.appendChild(near);
+      }
+      mtnLayer.appendChild(g);
+      mtnKeyMap[key] = mtnGroups.length;
+      mtnGroups.push({ el: g, far: farGroup, near, weight: 0 });
+    }
+    stageMtnIdx.push(mtnKeyMap[key]);
+  }
+
   let fujiGroup = null;
-  let alpsSnow = null;
-  if (scene.fuji) {
-    fujiGroup = svgEl('g', { class: 'v-fuji' },
-      // Sườn núi Phú Sĩ cong lõm mềm mại kinh điển
+  if (hasFuji) {
+    fujiGroup = svgEl('g', { class: 'v-fuji', opacity: 0 },
       '<path class="v-mtn-near" d="M-420 -12 C-240 -26 -130 -96 -46 -222 Q0 -230 46 -222 C130 -96 240 -26 420 -12 Z"/>' +
-      // Chỏm tuyết phủ đặc màu trắng (solid) với các rãnh sườn núi khắc mảnh
       '<path class="v-fuji-snow" d="M-84 -168 C-68 -188 -56 -206 -46 -222 Q0 -230 46 -222 C56 -206 68 -188 84 -168 L58 -178 L42 -156 L18 -174 L0 -150 L-22 -174 L-44 -158 L-62 -178 Z"/>' +
       '<path class="v-fuji-ridge" d="M-28 -216 Q-20 -192 -34 -168 M22 -218 Q18 -190 36 -166 M0 -224 V-162"/>' +
-      // Dải sương mù ngang lưng chừng núi
       '<path class="v-cloud-line" d="M-280 -64 H-120 M100 -82 H290 M-160 -42 H80"/>' +
-      // Bóng chùa 5 tầng Nhật Bản (Chureito Pagoda) trên đồi xa bên trái núi
       '<g transform="translate(-265,-34) scale(0.75)">' +
         '<path class="v-pole" d="M0 -116 V-104 M-10 -104 H10 L14 -96 H-14 Z M-12 -96 V-84 H12 V-96 M-16 -84 H16 L20 -76 H-20 Z M-14 -76 V-64 H14 V-76 M-20 -64 H20 L24 -56 H-24 Z M-16 -56 V-44 H16 V-56 M-24 -44 H24 L28 -36 H-28 Z M-18 -36 V-22 H18 V-36 M-28 -22 H28 L32 -14 H-32 Z M-20 -14 V4 H20 V-14"/>' +
       '</g>'
     );
     mtnLayer.appendChild(fujiGroup);
   }
-  const mtnFar = svgEl('path', {
-    class: 'v-mtn-far',
-    d: buildMountainPath(scene.mountainKind || 'alpine', mtnPeriod, isSteam ? -110 : -44, isSteam ? 175 : (scene.mountainAmp || 125)),
-  });
-  const mtnNear = svgEl('path', {
-    class: 'v-mtn-near',
-    d: buildMountainPath(isSteam ? 'alpine' : (scene.mountainKind || 'hills'), mtnPeriod, isSteam ? -52 : -16, isSteam ? 118 : (scene.mountainAmp || 125) * 0.45),
-  });
-  mtnLayer.appendChild(mtnFar);
-  if (!scene.fuji) mtnLayer.appendChild(mtnNear);
-  // Đỉnh tuyết & đường sống núi sắc nét cho dãy Alps phía sau tàu hơi nước
-  if (isSteam) {
-    let dAlps = '';
-    for (let c = 0; c < 2; c++) {
-      const ox = c * mtnPeriod;
-      dAlps +=
-        'M' + (ox + 150) + ' -220 L' + (ox + 188) + ' -278 L' + (ox + 226) + ' -216 ' +
-        'M' + (ox + 170) + ' -250 L' + (ox + 188) + ' -240 L' + (ox + 206) + ' -248 ' +
-        'M' + (ox + 560) + ' -212 L' + (ox + 615) + ' -286 L' + (ox + 668) + ' -208 ' +
-        'M' + (ox + 592) + ' -254 L' + (ox + 615) + ' -242 L' + (ox + 638) + ' -252 ';
-    }
-    alpsSnow = svgEl('path', { class: 'v-snow-cap', d: dAlps, style: 'opacity:.52' });
-    mtnLayer.appendChild(alpsSnow);
-  }
   svg.appendChild(mtnLayer);
 
-  // Cây cối hữu cơ phía sau cầu cạn (với tàu hơi nước: rừng thông cao mọc trên triền đồi sau tàu để lộ rõ tán đẹp)
+  // Mặt nước (biển có sóng + thuyền buồm / dòng sông êm ả)
+  const waterPeriod = 920;
+  const waterLayer = svgEl('g', { class: 'vss__water' });
+  function makeWaterGroup(kind) {
+    const w = buildWaterLayer(waterPeriod, kind);
+    const g = svgEl('g', { class: 'vss__water-' + kind, opacity: 0 });
+    g.appendChild(svgEl('path', { class: 'v-water-horizon', d: w.dHorizon }));
+    const waves = svgEl('path', { class: 'v-water-wave', d: w.dWaves });
+    g.appendChild(waves);
+    let boats = null;
+    if (w.dBoats) {
+      boats = svgEl('path', { class: 'v-water-boat', d: w.dBoats });
+      g.appendChild(boats);
+    }
+    waterLayer.appendChild(g);
+    return { el: g, waves, boats };
+  }
+  const oceanWater = hasOcean ? makeWaterGroup('ocean') : null;
+  const riverWater = hasRiver ? makeWaterGroup('river') : null;
+  svg.appendChild(waterLayer);
+
+  // Các cây cầu hữu hạn dọc tuyến đường sắt (cầu treo, cầu vòm qua sông, cầu giàn thép)
+  const bridgesLayer = svgEl('g', { class: 'vss__bridges' });
+  const journeyBridges = [];
+  for (let i = 0; i < stageCount; i++) {
+    const st = stages[i];
+    if (!st.bridge) continue;
+    const spanLen = st.bridgeEnd - st.bridgeStart;
+    const built = buildBridgeStructure(st.bridge, spanLen);
+    const g = svgEl('g', { class: 'vss__bridge vss__bridge--' + st.bridge, opacity: 0 });
+    g.appendChild(svgEl('path', { class: 'v-bridge-susp', d: built.dSuspenders }));
+    g.appendChild(svgEl('path', { class: 'v-bridge-cable', d: built.dCables }));
+    g.appendChild(svgEl('path', { class: 'v-bridge-tower', d: built.dTower }));
+    bridgesLayer.appendChild(g);
+    st.bridgeEnd = st.bridgeStart + built.totalWidth;
+    journeyBridges.push({ el: g, stage: st, start: st.bridgeStart, totalWidth: built.totalWidth, visible: false });
+  }
+  svg.appendChild(bridgesLayer);
+
+  // Cây cối & cảnh vật ven đường sắt (tự động đổi theo mùa & địa điểm khi cuộn vào)
   const propsLayer = svgEl('g', { class: 'vss__props' });
-  const propList = scene.props || ['pine', 'oak', 'pineSmall', 'cypress'];
-  const propCount = isSteam ? 16 : 13;
+  const propTemplates = Object.create(null);
+  function getPropTemplate(kind) {
+    if (!propTemplates[kind]) {
+      propTemplates[kind] = svgEl('g', null, PROP_SHAPES[kind] || PROP_SHAPES.pine);
+    }
+    return propTemplates[kind];
+  }
+  function applyPropKind(p, kind, slotIdx) {
+    if (p.kind === kind && p.el.firstChild) return;
+    p.kind = kind;
+    while (p.el.firstChild) p.el.removeChild(p.el.firstChild);
+    p.el.appendChild(getPropTemplate(kind).cloneNode(true));
+    p.swayEl = p.el.querySelector('.v-prop-sway');
+    if (kind === 'lighthouse') {
+      p.scale = 1.05;
+      p.depth = 0.52;
+    } else if (kind === 'windmill' || kind === 'desertArch') {
+      p.scale = 0.96;
+      p.depth = 0.56;
+    } else {
+      p.scale = isSteam ? (1.02 + ((slotIdx * 29) % 44) / 100) : (0.76 + ((slotIdx * 29) % 38) / 100);
+      p.depth = isSteam ? (0.48 + (slotIdx % 3) * 0.14) : (0.62 + (slotIdx % 3) * 0.1);
+    }
+  }
+
+  let worldX = 0;
+  const propCount = isSteam ? 15 : 13;
   const propSpan = 1820;
   const props = [];
+  let propPickCursor = 0;
+  const bridgePropsFallback = ['bridgeLamp', 'guardpost'];
   for (let i = 0; i < propCount; i++) {
-    const kind = propList[i % propList.length];
-    const outer = svgEl('g', null, PROP_SHAPES[kind] || PROP_SHAPES.pine);
-    const swayEl = outer.querySelector('.v-prop-sway');
+    const outer = svgEl('g', null);
     propsLayer.appendChild(outer);
-    const baseY = isSteam ? (-28 - (i % 3) * 26) : 18;
-    const sc = isSteam ? (1.08 + ((i * 29) % 48) / 100) : (0.74 + ((i * 29) % 40) / 100);
-    props.push({
+    const x = -propSpan / 2 + i * (propSpan / propCount) + ((i * 43) % 50) - 25;
+    const baseY = isSteam ? (-22 - (i % 3) * 20) : 14;
+    const st = stageAt(worldX + x);
+    const pool = isOnBridge(worldX + x) ? bridgePropsFallback : st.props;
+    const kind = pool[propPickCursor++ % pool.length];
+    const slot = {
       el: outer,
-      swayEl,
-      x: -propSpan / 2 + i * (propSpan / propCount) + ((i * 43) % 50) - 25,
+      swayEl: null,
+      kind: '',
+      x,
       y: baseY,
-      scale: sc,
+      scale: 0.9,
       phase: i * 1.4,
-      depth: isSteam ? (0.48 + (i % 3) * 0.14) : (0.62 + (i % 3) * 0.1),
-    });
+      depth: 0.6,
+    };
+    applyPropKind(slot, kind, i);
+    props.push(slot);
   }
   svg.appendChild(propsLayer);
 
@@ -544,22 +791,96 @@ export function createTrainScene(el, scene, opts) {
   }
   svg.appendChild(windLayer);
 
+  // Lớp thời tiết & theo mùa (mưa, tuyết, lá thu rơi, cánh hoa anh đào mùa xuân)
+  const rainLayer = hasRain ? svgEl('g', { class: 'vss__rain', opacity: 0 }) : null;
   const rains = [];
-  if (isStorm) {
-    const rl = svgEl('g', { class: 'vss__rain' });
+  if (hasRain) {
     for (let i = 0; i < RAIN_COUNT; i++) {
-      const len = 36 + (i % 3) * 18;
+      const len = 42 + (i % 4) * 14;
       const line = svgEl('line', {
-        class: i % 4 === 0 ? 'v-rain v-rain--heavy' : 'v-rain',
-        x1: 0, y1: 0, x2: -len * 0.52, y2: len,
+        class: i % 3 === 0 ? 'v-rain v-rain--heavy' : 'v-rain',
+        x1: 0, y1: 0, x2: (-len * 0.62).toFixed(1), y2: len,
       });
-      rl.appendChild(line);
-      rains.push({ el: line, x: -600 + ((i * 73) % 1200), y: -360 + ((i * 41) % 440), speed: 820 + (i % 4) * 150 });
+      rainLayer.appendChild(line);
+      rains.push({ el: line, x: -640 + ((i * 59) % 1280), y: -380 + ((i * 37) % 460), speed: 1120 + (i % 4) * 190 });
     }
-    svg.appendChild(rl);
+    svg.appendChild(rainLayer);
+  }
+
+  const snowLayer = hasSnow ? svgEl('g', { class: 'vss__snow', opacity: 0 }) : null;
+  const snows = [];
+  if (hasSnow) {
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const r = 1.8 + (i % 4) * 0.85;
+      const flake = svgEl('circle', { class: i % 2 === 0 ? 'v-snow v-snow--bright' : 'v-snow', cx: 0, cy: 0, r: r.toFixed(1) });
+      snowLayer.appendChild(flake);
+      snows.push({
+        el: flake,
+        x: -640 + ((i * 53) % 1280),
+        y: -380 + ((i * 31) % 460),
+        vx: 520 + (i % 5) * 105,
+        vy: 215 + (i % 4) * 65,
+        phase: i * 0.85,
+      });
+    }
+    svg.appendChild(snowLayer);
+  }
+
+  const leavesLayer = hasAutumn ? svgEl('g', { class: 'vss__leaves', opacity: 0 }) : null;
+  const leaves = [];
+  if (hasAutumn) {
+    for (let i = 0; i < LEAF_COUNT; i++) {
+      const leaf = svgEl('path', {
+        class: i % 3 === 0 ? 'v-leaf v-leaf--bright' : 'v-leaf',
+        d: 'M-6 0 Q0 -5 7 0 Q0 5 -6 0 Z',
+      });
+      leavesLayer.appendChild(leaf);
+      leaves.push({
+        el: leaf,
+        x: -600 + ((i * 83) % 1200),
+        y: -340 + ((i * 53) % 360),
+        vx: 260 + (i % 4) * 65,
+        vy: 68 + (i % 4) * 26,
+        rot: (i * 47) % 360,
+        vrot: (i % 2 === 0 ? 1 : -1) * (120 + (i % 4) * 45),
+        phase: i * 1.1,
+      });
+    }
+    svg.appendChild(leavesLayer);
+  }
+
+  const petalsLayer = hasSpring ? svgEl('g', { class: 'vss__petals', opacity: 0 }) : null;
+  const petals = [];
+  if (hasSpring) {
+    for (let i = 0; i < PETAL_COUNT; i++) {
+      const petal = svgEl('path', {
+        class: i % 3 === 0 ? 'v-petal v-petal--bright' : 'v-petal',
+        d: 'M-4 -1 Q0 -4 5 0 Q0 4 -4 -1 Z',
+      });
+      petalsLayer.appendChild(petal);
+      petals.push({
+        el: petal,
+        x: -600 + ((i * 71) % 1200),
+        y: -340 + ((i * 43) % 360),
+        vx: 210 + (i % 4) * 55,
+        vy: 52 + (i % 3) * 22,
+        rot: (i * 39) % 360,
+        vrot: (i % 2 === 0 ? 1 : -1) * (90 + (i % 3) * 40),
+        phase: i * 1.3,
+      });
+    }
+    svg.appendChild(petalsLayer);
   }
 
   el.appendChild(svg);
+
+  // Nhãn hành trình tinh gọn góc trên trái
+  const badgeEl = document.createElement('div');
+  badgeEl.className = 'vss__badge';
+  badgeEl.setAttribute('aria-hidden', 'true');
+  el.appendChild(badgeEl);
+  let activeStageId = '';
+  let badgePulseTimer = 0;
 
   // ---------------------------------------------------------------- Kích thước responsive (hạ đường ray sát đáy 87%)
   let viewW = 920;
@@ -579,10 +900,16 @@ export function createTrainScene(el, scene, opts) {
     viewH = vh;
     topY = -vh * 0.87;
 
-    if (moonEl) moonEl.setAttribute('transform', 'translate(' + (-vw * 0.36).toFixed(1) + ',' + (topY + 42).toFixed(1) + ')');
+    const celX = (-vw * 0.34).toFixed(1);
+    const celY = (topY + 46).toFixed(1);
+    sunGroup.setAttribute('transform', 'translate(' + celX + ',' + celY + ')');
+    moonEl.setAttribute('transform', 'translate(' + celX + ',' + celY + ')');
     for (let i = 0; i < stars.length; i++) {
       stars[i].el.setAttribute('cx', (stars[i].fx * vw).toFixed(1));
       stars[i].el.setAttribute('cy', (topY + stars[i].fy * vh * 0.55).toFixed(1));
+    }
+    for (let i = 0; i < birds.length; i++) {
+      birds[i].y = topY + birds[i].band * vh * 0.62;
     }
     if (fujiGroup) fujiGroup.setAttribute('transform', 'translate(' + (vw * 0.14).toFixed(1) + ',0)');
     const skySpan = Math.max(85, vh * 0.36);
@@ -599,16 +926,61 @@ export function createTrainScene(el, scene, opts) {
 
   // ---------------------------------------------------------------- Mô phỏng
   let time = 0;
-  let worldX = 0;
   let speed = scene.baseSpeed || 1200;
   let boostT = 0;
   let flashT = 0;
   let sparkT = 0;
   let lightningT = 0;
-  let nextBoltIn = isStorm ? 1.2 : 999;
+  let nextBoltIn = 1.4;
   let puffAcc = 0;
   let puffIdx = 0;
   let driveAngle = 0;
+
+  const env = {
+    sunW: 0,
+    moonW: 0,
+    birdsW: 0,
+    fujiW: 0,
+    rainW: 0,
+    stormW: 0,
+    snowW: 0,
+    autumnW: 0,
+    springW: 0,
+    oceanW: 0,
+    riverW: 0,
+  };
+  function updateEnvWeights() {
+    computeStageWeights(worldX);
+    env.sunW = 0;
+    env.moonW = 0;
+    env.birdsW = 0;
+    env.fujiW = 0;
+    env.rainW = 0;
+    env.stormW = 0;
+    env.snowW = 0;
+    env.autumnW = 0;
+    env.springW = 0;
+    env.oceanW = 0;
+    env.riverW = 0;
+    for (let i = 0; i < mtnGroups.length; i++) mtnGroups[i].weight = 0;
+    for (let i = 0; i < stageCount; i++) {
+      const w = stageWeightBuf[i];
+      if (w <= 0) continue;
+      const st = stages[i];
+      mtnGroups[stageMtnIdx[i]].weight += w;
+      if (st.sky === 'sun') env.sunW += w;
+      else if (st.sky === 'moon') env.moonW += w;
+      if (st.birds) env.birdsW += w;
+      if (st.fuji) env.fujiW += w;
+      if (st.weather === 'rain' || st.weather === 'storm') env.rainW += w;
+      if (st.weather === 'storm') env.stormW += w;
+      if (st.weather === 'snow') env.snowW += w;
+      if (st.season === 'autumn') env.autumnW += w;
+      if (st.season === 'spring') env.springW += w;
+      if (st.water === 'ocean') env.oceanW += w;
+      else if (st.water === 'river') env.riverW += w;
+    }
+  }
 
   function spawnPuff(x, y, vx, vy, r0, r1, maxLife) {
     const p = puffs[puffIdx];
@@ -618,18 +990,27 @@ export function createTrainScene(el, scene, opts) {
   }
 
   function triggerLightning() {
-    if (!isStorm) return;
-    const b = makeBolt((Math.random() - 0.5) * viewW * 0.7, topY + 24, -18);
-    boltMain.setAttribute('d', b.main);
-    boltBranch.setAttribute('d', b.branch);
-    lightningT = 0.34;
-    nextBoltIn = 1.6 + Math.random() * 2.4;
+    if (!hasStorm || !boltMain) return;
+    const bx = (Math.random() - 0.5) * viewW * 0.76;
+    const b = makeBolt(bx, topY + 18, -14);
+    let mainD = b.main;
+    let branchD = b.branch;
+    if (Math.random() < 0.45) {
+      const bx2 = bx + (bx > 0 ? -1 : 1) * (140 + Math.random() * 180);
+      const b2 = makeBolt(bx2, topY + 26, -24);
+      mainD += ' ' + b2.main;
+      branchD += ' ' + b2.branch;
+    }
+    boltMain.setAttribute('d', mainD);
+    boltBranch.setAttribute('d', branchD);
+    lightningT = 0.44;
+    nextBoltIn = 0.65 + Math.random() * 1.35;
   }
 
   function interact() {
     boostT = 1.9;
     flashT = 1.5;
-    if (isStorm) triggerLightning();
+    if (env.stormW > 0.35) triggerLightning();
     if (isSteam) {
       for (let i = 0; i < 7; i++) {
         spawnPuff(224, -206 - i * 8, -145 - i * 30, -112 - i * 18, 9, 40, 1.35);
@@ -648,11 +1029,19 @@ export function createTrainScene(el, scene, opts) {
     if (boostT > 0) boostT = Math.max(0, boostT - dt);
     if (flashT > 0) flashT = Math.max(0, flashT - dt);
     if (sparkT > 0) sparkT = Math.max(0, sparkT - dt);
-    if (isStorm) {
+
+    updateEnvWeights();
+
+    if (hasStorm) {
       if (lightningT > 0) lightningT = Math.max(0, lightningT - dt);
-      nextBoltIn -= dt;
-      if (nextBoltIn <= 0) triggerLightning();
-    } else if (!isSteam && Math.random() < dt * 0.6) {
+      if (env.stormW > 0.35) {
+        nextBoltIn -= dt;
+        if (nextBoltIn <= 0) triggerLightning();
+      } else {
+        nextBoltIn = Math.min(nextBoltIn, 0.9);
+      }
+    }
+    if (!isSteam && Math.random() < dt * 0.6) {
       sparkT = 0.18;
     }
 
@@ -673,31 +1062,87 @@ export function createTrainScene(el, scene, opts) {
       c.x -= (c.speed + speed * 0.025) * dt;
       if (c.x < -cloudWrap) c.x = cloudWrap + 60;
     }
+
     const propHalf = Math.max(viewW * 0.7, 780);
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       p.x -= speed * p.depth * dt;
-      if (p.x < -propHalf) p.x += propHalf * 2 + (i * 29) % 70;
+      if (p.x < -propHalf) {
+        p.x += propHalf * 2 + (i * 29) % 70;
+        const spawnWx = worldX + p.x;
+        const st = stageAt(spawnWx);
+        const pool = isOnBridge(spawnWx) ? bridgePropsFallback : st.props;
+        const nextKind = pool[propPickCursor++ % pool.length];
+        applyPropKind(p, nextKind, i);
+      }
     }
+
     const windHalf = Math.max(viewW * 0.65, 640);
+    const windMul = (boostT > 0 ? 1.6 : 1) * (1 + env.stormW * 0.7 + env.rainW * 0.25 + env.snowW * 0.35);
     for (let i = 0; i < winds.length; i++) {
       const w = winds[i];
-      w.x -= (w.speed + speed * 0.72) * (boostT > 0 ? 1.6 : 1) * dt;
+      w.x -= (w.speed + speed * 0.72) * windMul * dt;
       if (w.x + w.len < -windHalf) {
         w.x = windHalf + Math.random() * 140;
         w.y = topY + 24 + Math.random() * (viewH * 0.74);
       }
     }
-    if (isStorm) {
-      const halfW = viewW * 0.62;
-      const botY = topY + viewH + 40;
+
+    if (hasBirds && env.birdsW > 0.02) {
+      const birdWrap = Math.max(viewW * 0.65, 620);
+      for (let i = 0; i < birds.length; i++) {
+        const b = birds[i];
+        b.x -= (b.speed + speed * 0.04) * dt;
+        if (b.x < -birdWrap) b.x = birdWrap + 40 + (i * 31) % 90;
+      }
+    }
+
+    const halfWEnv = viewW * 0.64;
+    const botYEnv = topY + viewH + 40;
+    if (hasRain && env.rainW > 0.02) {
+      const rBoost = 1 + env.stormW * 0.32;
       for (let i = 0; i < rains.length; i++) {
         const rn = rains[i];
-        rn.x -= rn.speed * 0.56 * dt;
-        rn.y += rn.speed * dt;
-        if (rn.y > botY || rn.x < -halfW) {
-          rn.x = -halfW * 0.5 + Math.random() * (halfW * 2.2);
-          rn.y = topY - 40 - Math.random() * 120;
+        rn.x -= rn.speed * 0.66 * rBoost * dt;
+        rn.y += rn.speed * rBoost * dt;
+        if (rn.y > botYEnv || rn.x < -halfWEnv) {
+          rn.x = -halfWEnv * 0.35 + Math.random() * (halfWEnv * 2.5);
+          rn.y = topY - 40 - Math.random() * 140;
+        }
+      }
+    }
+    if (hasSnow && env.snowW > 0.02) {
+      for (let i = 0; i < snows.length; i++) {
+        const sn = snows[i];
+        sn.x -= (sn.vx + speed * 0.36) * dt;
+        sn.y += (sn.vy + Math.sin(time * 4.5 + sn.phase) * 48) * dt;
+        if (sn.y > botYEnv || sn.x < -halfWEnv) {
+          sn.x = -halfWEnv * 0.2 + Math.random() * (halfWEnv * 2.3);
+          sn.y = topY - 20 - Math.random() * 120;
+        }
+      }
+    }
+    if (hasAutumn && env.autumnW > 0.02) {
+      for (let i = 0; i < leaves.length; i++) {
+        const lf = leaves[i];
+        lf.x -= (lf.vx + speed * 0.3) * dt;
+        lf.y += (lf.vy + Math.sin(time * 2.8 + lf.phase) * 32) * dt;
+        lf.rot = (lf.rot + lf.vrot * dt) % 360;
+        if (lf.y > botYEnv || lf.x < -halfWEnv) {
+          lf.x = -halfWEnv * 0.2 + Math.random() * (halfWEnv * 2.0);
+          lf.y = topY - 20 - Math.random() * 110;
+        }
+      }
+    }
+    if (hasSpring && env.springW > 0.02) {
+      for (let i = 0; i < petals.length; i++) {
+        const pt = petals[i];
+        pt.x -= (pt.vx + speed * 0.24) * dt;
+        pt.y += (pt.vy + Math.sin(time * 2.4 + pt.phase) * 26) * dt;
+        pt.rot = (pt.rot + pt.vrot * dt) % 360;
+        if (pt.y > botYEnv || pt.x < -halfWEnv) {
+          pt.x = -halfWEnv * 0.2 + Math.random() * (halfWEnv * 2.0);
+          pt.y = topY - 20 - Math.random() * 110;
         }
       }
     }
@@ -707,7 +1152,6 @@ export function createTrainScene(el, scene, opts) {
       while (puffAcc >= 1) {
         puffAcc -= 1;
         spawnPuff(224, -210, -speed * 0.44 - Math.random() * 45, -76 - Math.random() * 36, 8, 38, 1.3);
-        // Xả hơi trắng nhẹ từ van đáy xi-lanh hơi phía trước
         if (Math.random() < 0.35) {
           spawnPuff(218, -32, -speed * 0.52 - Math.random() * 40, -10 - Math.random() * 18, 4, 18, 0.55);
         }
@@ -725,34 +1169,126 @@ export function createTrainScene(el, scene, opts) {
   }
 
   function render() {
+    updateEnvWeights();
+    const curStage = stageAt(worldX);
+    if (curStage.id !== activeStageId) {
+      activeStageId = curStage.id;
+      badgeEl.textContent = curStage.label || '';
+      badgeEl.classList.add('is-changing');
+      clearTimeout(badgePulseTimer);
+      badgePulseTimer = setTimeout(() => {
+        badgeEl.classList.remove('is-changing');
+      }, 2400);
+    }
+
     el.classList.toggle('is-boost', boostT > 0);
     el.classList.toggle('is-flash', flashT > 0);
     el.classList.toggle('is-spark', sparkT > 0);
-    if (isStorm) {
-      const lit = lightningT > 0 && (lightningT > 0.22 || (lightningT < 0.14 && lightningT > 0.04));
+    el.classList.toggle('vss--storm', env.stormW > 0.35 || env.rainW > 0.5);
+    el.classList.toggle('is-weather-beams', (env.rainW + env.snowW) > 0.35);
+
+    if (hasStorm) {
+      const lit = env.stormW > 0.25 && lightningT > 0 && (
+        lightningT > 0.31 ||
+        (lightningT < 0.25 && lightningT > 0.14) ||
+        (lightningT < 0.09 && lightningT > 0.02)
+      );
       el.classList.toggle('is-lightning', lit);
       boltMain.setAttribute('opacity', lit ? '1' : '0');
-      boltBranch.setAttribute('opacity', lit ? '0.68' : '0');
+      boltBranch.setAttribute('opacity', lit ? '0.86' : '0');
+    }
+
+    // 0. Bầu trời (Mặt trời / Trăng sao / Đàn chim trời)
+    const sunOp = env.sunW < 0.01 ? '0' : env.sunW.toFixed(2);
+    if (sunGroup.getAttribute('opacity') !== sunOp) sunGroup.setAttribute('opacity', sunOp);
+    if (env.sunW >= 0.01) {
+      sunSpin.setAttribute('transform', 'rotate(' + ((time * 7) % 360).toFixed(1) + ')');
+    }
+    const moonOp = env.moonW < 0.01 ? '0' : env.moonW.toFixed(2);
+    if (moonGroup.getAttribute('opacity') !== moonOp) moonGroup.setAttribute('opacity', moonOp);
+
+    if (birdsLayer) {
+      const bOp = env.birdsW < 0.01 ? '0' : (env.birdsW * 0.85).toFixed(2);
+      if (birdsLayer.getAttribute('opacity') !== bOp) birdsLayer.setAttribute('opacity', bOp);
+      if (env.birdsW >= 0.01) {
+        for (let i = 0; i < birds.length; i++) {
+          const b = birds[i];
+          const bob = Math.sin(time * 4.2 + b.phase) * 6;
+          const flap = 0.72 + Math.sin(time * 7.5 + b.phase) * 0.28;
+          b.el.setAttribute(
+            'transform',
+            'translate(' + b.x.toFixed(1) + ',' + (b.y + bob).toFixed(1) + ') scale(' + b.scale.toFixed(2) + ',' + (b.scale * flap).toFixed(2) + ')'
+          );
+        }
+      }
     }
 
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
       c.el.setAttribute('transform', 'translate(' + c.x.toFixed(1) + ',' + c.y.toFixed(1) + ') scale(' + c.scale.toFixed(2) + ')');
     }
-    const farOff = -((worldX * 0.045) % mtnPeriod) - mtnPeriod * 0.5;
-    mtnFar.setAttribute('transform', 'translate(' + farOff.toFixed(1) + ',0)');
-    if (alpsSnow) alpsSnow.setAttribute('transform', 'translate(' + farOff.toFixed(1) + ',0)');
-    if (!scene.fuji) {
-      const nearOff = -((worldX * 0.11) % mtnPeriod) - mtnPeriod * 0.5;
-      mtnNear.setAttribute('transform', 'translate(' + nearOff.toFixed(1) + ',0)');
+
+    // 2. Đường chân trời / dãy núi & Núi Phú Sĩ
+    const farOff = -(wrapMod(worldX * 0.045, mtnPeriod)) - mtnPeriod * 0.5;
+    const nearOff = -(wrapMod(worldX * 0.11, mtnPeriod)) - mtnPeriod * 0.5;
+    for (let i = 0; i < mtnGroups.length; i++) {
+      const mg = mtnGroups[i];
+      const op = mg.weight < 0.01 ? '0' : mg.weight.toFixed(2);
+      if (mg.el.getAttribute('opacity') !== op) mg.el.setAttribute('opacity', op);
+      if (mg.weight >= 0.01) {
+        mg.far.setAttribute('transform', 'translate(' + farOff.toFixed(1) + ',0)');
+        if (mg.near) mg.near.setAttribute('transform', 'translate(' + nearOff.toFixed(1) + ',0)');
+      }
+    }
+    if (fujiGroup) {
+      const fOp = env.fujiW < 0.01 ? '0' : env.fujiW.toFixed(2);
+      if (fujiGroup.getAttribute('opacity') !== fOp) fujiGroup.setAttribute('opacity', fOp);
     }
 
-    const swayBase = isStorm ? -16 : -8;
+    // 2.2 Mặt nước (biển & sông)
+    if (oceanWater) {
+      const op = env.oceanW < 0.01 ? '0' : env.oceanW.toFixed(2);
+      if (oceanWater.el.getAttribute('opacity') !== op) oceanWater.el.setAttribute('opacity', op);
+      if (env.oceanW >= 0.01) {
+        const wOff = -(wrapMod(worldX * 0.22, waterPeriod)) - waterPeriod * 0.5;
+        const bOff = -(wrapMod(worldX * 0.09, waterPeriod)) - waterPeriod * 0.5;
+        oceanWater.waves.setAttribute('transform', 'translate(' + wOff.toFixed(1) + ',0)');
+        if (oceanWater.boats) oceanWater.boats.setAttribute('transform', 'translate(' + bOff.toFixed(1) + ',0)');
+      }
+    }
+    if (riverWater) {
+      const op = env.riverW < 0.01 ? '0' : env.riverW.toFixed(2);
+      if (riverWater.el.getAttribute('opacity') !== op) riverWater.el.setAttribute('opacity', op);
+      if (env.riverW >= 0.01) {
+        const wOff = -(wrapMod(worldX * 0.28, waterPeriod)) - waterPeriod * 0.5;
+        riverWater.waves.setAttribute('transform', 'translate(' + wOff.toFixed(1) + ',0)');
+      }
+    }
+
+    // 2.5 Các cây cầu hữu hạn
+    const bridgeMargin = viewW * 0.85;
+    for (let i = 0; i < journeyBridges.length; i++) {
+      const jb = journeyBridges[i];
+      const relX = wrapSigned(jb.start - worldX, journeyTotal);
+      const onScreen = relX < bridgeMargin && (relX + jb.totalWidth) > -bridgeMargin;
+      if (onScreen) {
+        if (!jb.visible) {
+          jb.visible = true;
+          jb.el.setAttribute('opacity', '1');
+        }
+        jb.el.setAttribute('transform', 'translate(' + relX.toFixed(1) + ',0)');
+      } else if (jb.visible) {
+        jb.visible = false;
+        jb.el.setAttribute('opacity', '0');
+      }
+    }
+
+    const swayBase = -8 - env.stormW * 18 - env.rainW * 7 - env.snowW * 12;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       p.el.setAttribute('transform', 'translate(' + p.x.toFixed(1) + ',' + p.y + ') scale(' + p.scale.toFixed(2) + ')');
       if (p.swayEl) {
-        const sw = swayBase + Math.sin(time * 4 + p.phase) * 4;
+        const sw = swayBase + Math.sin(time * (4 + env.stormW * 4.5 + env.snowW * 2.2) + p.phase) * (4 + env.stormW * 5.6 + env.snowW * 3);
         p.swayEl.setAttribute('transform', 'skewX(' + sw.toFixed(1) + ')');
       }
     }
@@ -836,9 +1372,40 @@ export function createTrainScene(el, scene, opts) {
       w.el.setAttribute('transform', 'translate(' + w.x.toFixed(1) + ',' + w.y.toFixed(1) + ')');
       w.el.setAttribute('opacity', (w.alpha * (boostT > 0 ? 1.6 : 1)).toFixed(2));
     }
-    if (isStorm) {
-      for (let i = 0; i < rains.length; i++) {
-        rains[i].el.setAttribute('transform', 'translate(' + rains[i].x.toFixed(1) + ',' + rains[i].y.toFixed(1) + ')');
+    if (rainLayer) {
+      const rOp = env.rainW < 0.01 ? '0' : env.rainW.toFixed(2);
+      if (rainLayer.getAttribute('opacity') !== rOp) rainLayer.setAttribute('opacity', rOp);
+      if (env.rainW >= 0.01) {
+        for (let i = 0; i < rains.length; i++) {
+          rains[i].el.setAttribute('transform', 'translate(' + rains[i].x.toFixed(1) + ',' + rains[i].y.toFixed(1) + ')');
+        }
+      }
+    }
+    if (snowLayer) {
+      const sOp = env.snowW < 0.01 ? '0' : env.snowW.toFixed(2);
+      if (snowLayer.getAttribute('opacity') !== sOp) snowLayer.setAttribute('opacity', sOp);
+      if (env.snowW >= 0.01) {
+        for (let i = 0; i < snows.length; i++) {
+          snows[i].el.setAttribute('transform', 'translate(' + snows[i].x.toFixed(1) + ',' + snows[i].y.toFixed(1) + ')');
+        }
+      }
+    }
+    if (leavesLayer) {
+      const lOp = env.autumnW < 0.01 ? '0' : env.autumnW.toFixed(2);
+      if (leavesLayer.getAttribute('opacity') !== lOp) leavesLayer.setAttribute('opacity', lOp);
+      if (env.autumnW >= 0.01) {
+        for (let i = 0; i < leaves.length; i++) {
+          leaves[i].el.setAttribute('transform', 'translate(' + leaves[i].x.toFixed(1) + ',' + leaves[i].y.toFixed(1) + ') rotate(' + leaves[i].rot.toFixed(0) + ')');
+        }
+      }
+    }
+    if (petalsLayer) {
+      const pOp = env.springW < 0.01 ? '0' : env.springW.toFixed(2);
+      if (petalsLayer.getAttribute('opacity') !== pOp) petalsLayer.setAttribute('opacity', pOp);
+      if (env.springW >= 0.01) {
+        for (let i = 0; i < petals.length; i++) {
+          petals[i].el.setAttribute('transform', 'translate(' + petals[i].x.toFixed(1) + ',' + petals[i].y.toFixed(1) + ') rotate(' + petals[i].rot.toFixed(0) + ')');
+        }
       }
     }
   }
@@ -873,10 +1440,12 @@ export function createTrainScene(el, scene, opts) {
     },
     destroy() {
       running = false;
+      clearTimeout(badgePulseTimer);
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       stopResize();
       svg.remove();
-      el.classList.remove('vss', 'vss--train', 'vss--storm', 'is-boost', 'is-flash', 'is-spark', 'is-lightning');
+      badgeEl.remove();
+      el.classList.remove('vss', 'vss--train', 'vss--storm', 'is-weather-beams', 'is-boost', 'is-flash', 'is-spark', 'is-lightning');
     },
   };
 }
