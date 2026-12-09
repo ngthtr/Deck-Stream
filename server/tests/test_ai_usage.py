@@ -395,6 +395,7 @@ class ServiceTest(unittest.TestCase):
         hub.ai.claude.roots = [os.path.join(self.dir, "claude", "projects")]
         hub.ai.copilot.roots = [os.path.join(self.dir, "copilot", "session-state")]
         hub.ai.claude_limits = os.path.join(self.dir, "claude-limits.json")
+        hub.ai.claude_settings = os.path.join(self.dir, "claude", "settings.json")
         hub.ai.quota = ai.QuotaHistory([os.path.join(self.dir, "copilot-user-cache.json")],
                                        os.path.join(self.dir, "copilot-quota.json"))
         hub.ai.clock = lambda: NOW
@@ -447,6 +448,42 @@ class ServiceTest(unittest.TestCase):
         ws = FakeWS()
         run(hub.run_command(ws, {"type": "cmd", "id": "1", "action": "ai.subscribe", "value": True}))
         self.assertEqual(json.loads(ws.sent[-1])["error"], "unsupported")
+
+    def test_repair_broken_claude_statusline(self):
+        settings = os.path.join(self.dir, "claude", "settings.json")
+        script = os.path.join(self.dir, "tools", "claude-statusline.py")
+        os.makedirs(os.path.dirname(script), exist_ok=True)
+        with open(script, "w") as f:
+            f.write("# stub\n")
+        with open(settings, "w") as f:
+            json.dump({"model": "opus", "statusLine": {
+                "type": "command",
+                "command": '"/nonexistent/python3" "/moved/repo/tools/claude-statusline.py"',
+            }}, f)
+        self.assertTrue(ai.repair_claude_statusline(settings, script))
+        with open(settings) as f:
+            s = json.load(f)
+        self.assertEqual(s["model"], "opus")
+        self.assertIn(os.path.abspath(script), s["statusLine"]["command"])
+        # đường dẫn đã hợp lệ → lần sau không sửa lại
+        self.assertFalse(ai.repair_claude_statusline(settings, script))
+
+    def test_repair_skips_foreign_and_unset_statusline(self):
+        settings = os.path.join(self.dir, "claude", "settings.json")
+        script = os.path.join(self.dir, "tools", "claude-statusline.py")
+        os.makedirs(os.path.dirname(script), exist_ok=True)
+        with open(script, "w") as f:
+            f.write("# stub\n")
+        for payload in (
+            {"model": "opus"},
+            {"statusLine": {"type": "command", "command": "my-line.sh"}},
+            {"statusLine": {"type": "command", "command": "my-wrap.sh | python3 /old/claude-statusline.py"}},
+        ):
+            with open(settings, "w") as f:
+                json.dump(payload, f)
+            self.assertFalse(ai.repair_claude_statusline(settings, script))
+            with open(settings) as f:
+                self.assertEqual(json.load(f), payload)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -129,6 +130,62 @@ def claude_limits_path(env=None, home=None):
     env = os.environ if env is None else env
     home = home or os.path.expanduser("~")
     return os.path.join(env.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), "ssc", "claude-limits.json")
+
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+def claude_settings_path(env=None, home=None):
+    """~/.claude/settings.json (tôn trọng CLAUDE_CONFIG_DIR giống tools/claude-statusline.py)."""
+    env = os.environ if env is None else env
+    home = home or os.path.expanduser("~")
+    base = (env.get("CLAUDE_CONFIG_DIR") or "").split(",")[0].strip() or os.path.join(home, ".claude")
+    return os.path.join(base, "settings.json")
+
+
+def repair_claude_statusline(settings_path=None, script_path=None):
+    """Nếu ~/.claude/settings.json đang cài chính tools/claude-statusline.py của SSC nhưng đường dẫn cũ
+    không còn tồn tại (do di chuyển / giải nén thư mục sang chỗ khác) → tự cập nhật sang script hiện tại.
+    Không cài mới nếu người dùng chưa cài, và không đụng vào statusLine của công cụ khác."""
+    settings_path = settings_path or claude_settings_path()
+    script_path = script_path or os.path.join(_ROOT, "tools", "claude-statusline.py")
+    if not os.path.isfile(script_path):
+        return False
+    try:
+        with open(settings_path, "r", encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return False
+    cur = s.get("statusLine") if isinstance(s, dict) else None
+    cmd = cur.get("command") if isinstance(cur, dict) and cur.get("type") == "command" else None
+    if not isinstance(cmd, str) or "claude-statusline.py" not in cmd:
+        return False
+    try:
+        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] == '"' else p for p in shlex.split(cmd, posix=False)]
+    except ValueError:
+        return False
+    if len(parts) != 2 or os.path.basename(parts[1].replace("\\", "/")) != "claude-statusline.py":
+        return False
+    py_old, sc_old = parts
+    py_ok = os.path.isfile(py_old) or bool(shutil.which(py_old))
+    if py_ok and os.path.isfile(sc_old):
+        return False
+    bundled = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(script_path))), "python", "python.exe")
+    py_new = bundled if os.path.isfile(bundled) else (py_old if py_ok else (shutil.which("python3") or shutil.which("python")))
+    if not py_new:
+        return False
+    s["statusLine"] = {"type": "command", "command": '"%s" "%s"' % (py_new, os.path.abspath(script_path))}
+    try:
+        tmp = settings_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(s, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, settings_path)
+    except OSError as e:
+        log.debug("Không cập nhật được đường dẫn claude-statusline.py: %s", e)
+        return False
+    log.info("Đã cập nhật đường dẫn claude-statusline.py trong %s → %s", settings_path, os.path.abspath(script_path))
+    return True
 
 
 def read_claude_limits(path, now):
@@ -856,11 +913,13 @@ def _top(models, by):
 # ------------------------------------------------------------------ dịch vụ
 class AiUsageService:
     def __init__(self, hub, enabled=True, claude=None, copilot=None, antigravity=None, claude_limits=None,
-                 copilot_cache=None, copilot_history=None, clock=time.time, copilot_api=True):
+                 claude_settings=None, copilot_cache=None, copilot_history=None, clock=time.time, copilot_api=True):
         self.hub = hub
         self.enabled = enabled
         self.clock = clock
         self.claude_limits = claude_limits_path() if claude_limits is None else claude_limits
+        self.claude_settings = claude_settings_path() if claude_settings is None else claude_settings
+        self._statusline_checked = False
         self.claude = LogTail(claude_roots() if claude is None else claude,
                               lambda f: f.endswith(".jsonl"), _claude_match, parse_claude)
         self.copilot = LogTail(copilot_roots() if copilot is None else copilot,
@@ -893,6 +952,9 @@ class AiUsageService:
     def build(self):
         """Quét log (chặn — chạy trong luồng riêng) → message aiUsage."""
         now = self.clock()
+        if not self._statusline_checked:
+            self._statusline_checked = True
+            repair_claude_statusline(self.claude_settings)
         self.claude.scan(now)
         self.copilot.scan(now)
         self.antigravity.scan(now)
