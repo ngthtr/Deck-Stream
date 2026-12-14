@@ -10,6 +10,9 @@ import struct
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_MESSAGE = 1 << 20  # 1 MiB là quá đủ cho JSON điều khiển
+# Client không đọc nữa (điện thoại ngủ / tab đóng nhưng adb reverse vẫn giữ TCP) thì drain() chờ mãi và chặn mọi
+# broadcast: quá bấy nhiêu giây mà chưa gửi được thì coi như client đã chết, cắt kết nối.
+SEND_TIMEOUT = 5.0
 
 
 class WSClosed(Exception):
@@ -127,9 +130,15 @@ class WebSocket:
         else:
             hdr = struct.pack("!BBQ", 0x80 | op, 127, n)
         async with self._lock:
+            if self.closed:  # bị cắt trong lúc chờ khoá
+                raise WSClosed()
             try:
                 self.writer.write(hdr + payload)
-                await self.writer.drain()
+                await asyncio.wait_for(self.writer.drain(), SEND_TIMEOUT)
+            except asyncio.TimeoutError:
+                self.closed = True
+                self.writer.transport.abort()  # bỏ dữ liệu đang chờ; vòng đọc của client nhận lỗi và dọn dẹp
+                raise WSClosed()
             except (ConnectionError, OSError):
                 self.closed = True
                 raise WSClosed()

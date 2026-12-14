@@ -13,6 +13,7 @@ from fakes import (FakeAudio, FakeBrightness, FakeCapture, FakeHub, FakeKeyboard
 import ssc_server
 from sscpc.core import keys as keys_mod
 from sscpc.core import viz as viz_mod
+from sscpc.core import ws as ws_mod
 from sscpc.core.audio import AudioService
 from sscpc.core.hub import Hub
 from sscpc.core.keys import KeyRateService
@@ -409,6 +410,46 @@ class HubTest(unittest.TestCase):
         run(hub.snapshot(ws))
         self.assertEqual([json.loads(t)["type"] for t in ws.sent], ["hello", "stats", "media", "timer"])
 
+
+    def test_dead_client_does_not_block_broadcast(self):
+        """Client không đọc nữa (điện thoại ngủ, adb reverse vẫn giữ TCP): broadcast không được treo mãi —
+        client đó bị cắt sau SEND_TIMEOUT, client còn sống vẫn nhận đủ."""
+        hub = self.make()
+        alive = FakeWS()
+
+        async def scenario():
+            async def on_conn(reader, writer):
+                conns.put_nowait(ws_mod.WebSocket(reader, writer, "dead"))
+
+            conns = asyncio.Queue()
+            server = await asyncio.start_server(on_conn, "127.0.0.1", 0)
+            port = server.sockets[0].getsockname()[1]
+            _r, w = await asyncio.open_connection("127.0.0.1", port)  # không bao giờ đọc
+            dead = await conns.get()
+            hub.clients.update({dead, alive})
+            big = {"type": "stats", "pad": "x" * 200000}
+            loop = asyncio.get_running_loop()
+            t0 = loop.time()
+            for _ in range(200):  # đủ để lấp đầy bộ đệm socket của client chết
+                await hub.broadcast(big)
+                if dead not in hub.clients:
+                    break
+            elapsed = loop.time() - t0
+            w.close()
+            server.close()
+            return dead, elapsed
+
+        old = ws_mod.SEND_TIMEOUT
+        ws_mod.SEND_TIMEOUT = 0.3
+        try:
+            dead, elapsed = run(asyncio.wait_for(scenario(), 10))
+        finally:
+            ws_mod.SEND_TIMEOUT = old
+        self.assertNotIn(dead, hub.clients)
+        self.assertTrue(dead.closed)
+        self.assertIn(alive, hub.clients)
+        self.assertLess(elapsed, 5)
+        self.assertGreater(len(alive.sent), 0)
 
     def test_removed_cli_flags(self):
         for flag in ("--allow-power", "--no-keys", "--ms-client-id=x", "--ms-tenant=x", "--meetings-interval=60"):

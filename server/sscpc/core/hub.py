@@ -60,11 +60,15 @@ class Hub:
         if not self.clients:
             return
         data = json.dumps(msg, ensure_ascii=False, separators=(",", ":"))
-        for ws in list(self.clients):
+
+        async def one(ws):
             try:
                 await ws.send(data)
             except WSClosed:
                 self.clients.discard(ws)
+
+        # Gửi song song: một client chậm / đã chết không làm trễ các client khác
+        await asyncio.gather(*(one(ws) for ws in list(self.clients)))
 
     async def snapshot(self, ws):
         msgs = [{"type": "hello", "host": self.host_name, "protocol": PROTOCOL}]
