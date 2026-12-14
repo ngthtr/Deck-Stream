@@ -2,6 +2,7 @@
 // Cho phép chọn màn hình chờ theo từng list (mở bằng sheet có tiêu đề nhóm) hoặc chuyển nhanh < >.
 // Góc dưới trái: trình phát nhạc cục bộ (list nhạc, vd. GTA VI) — ĐỘC LẬP với hoạt cảnh:
 // đổi hoạt cảnh không dừng nhạc, và list nào cũng phát được ở hoạt cảnh nào.
+// Nút loa cạnh tên hoạt cảnh: bật/tắt âm thanh môi trường (mưa, gió, sấm… theo mùa của hoạt cảnh).
 
 import { CONFIG } from '../../config.js';
 import { icon, refs, setText, setIcon, toggleClass, storage } from '../dom.js';
@@ -9,6 +10,7 @@ import { openSheet } from '../components/sheet.js';
 import { COLLECTIONS, ALL_SCREENSAVERS, findScreensaver } from '../components/screensavers/registry.js';
 import { PLAYLISTS } from '../components/screensavers/music/playlists.js';
 import { createMusicPlayer } from '../components/screensavers/music/player.js';
+import { createAmbience } from '../components/screensavers/ambience/player.js';
 
 const TEMPLATE =
   '<div class="ss">' +
@@ -25,6 +27,7 @@ const TEMPLATE =
       '</span>' +
     '</div>' +
     '<div class="ss__bar" data-ref="bar">' +
+      '<button type="button" class="ss__nav" data-ref="sound" aria-label="Scene sounds">' + icon('volume') + '</button>' +
       '<button type="button" class="ss__nav" data-ref="prev" aria-label="Previous screensaver">' + icon('chevron-left') + '</button>' +
       '<button type="button" class="ss__pick" data-ref="pick" aria-label="Choose screensaver">' +
         '<span class="ss__label" data-ref="label"></span>' +
@@ -46,6 +49,16 @@ export function mountScreensaver(root, store) {
   let current = null;
   let mounted = null;
 
+  const ambience = createAmbience();
+  let muted = !!storage.get(CONFIG.storageKeys.ambienceMuted, false);
+
+  function setMuted(on) {
+    muted = on;
+    ambience.setMuted(on);
+    setIcon(r.sound.firstElementChild, on ? 'volume-off' : 'volume');
+    r.sound.setAttribute('aria-pressed', String(!on));
+  }
+
   function select(id, persist) {
     const next = findScreensaver(id);
     if (current && current.id === next.id && mounted) return;
@@ -58,7 +71,9 @@ export function mountScreensaver(root, store) {
 
     current = next;
     setText(r.label, next.name);
-    mounted = next.mount(r.stage, store);
+    ambience.reset();
+    r.sound.hidden = !next.ambience;
+    mounted = next.mount(r.stage, store, ambience);
     if (active) mounted.setActive(true);
     if (persist) storage.set(CONFIG.storageKeys.screensaver, next.id);
   }
@@ -178,6 +193,11 @@ export function mountScreensaver(root, store) {
   r.prev.addEventListener('click', () => stepBy(-1));
   r.next.addEventListener('click', () => stepBy(1));
   r.pick.addEventListener('click', openPicker);
+  r.sound.addEventListener('click', () => {
+    setMuted(!muted);
+    storage.set(CONFIG.storageKeys.ambienceMuted, muted);
+  });
+  setMuted(muted);
 
   // Khôi phục màn hình chờ đã chọn lần trước (mặc định: 911 GT3 RS · Highway)
   const saved = storage.get(CONFIG.storageKeys.screensaver, ALL_SCREENSAVERS[0].id);
@@ -187,6 +207,7 @@ export function mountScreensaver(root, store) {
     setActive(on) {
       active = !!on;
       if (mounted) mounted.setActive(active);
+      ambience.setActive(active);
     },
     get active() {
       return active;

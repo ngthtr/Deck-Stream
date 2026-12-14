@@ -3100,6 +3100,10 @@ button.knob__btn:active { background: var(--placeholder); }
   padding: 0;
   color: var(--text-2);
 }
+/* .ss__nav đặt display nên thuộc tính hidden cần khai báo lại */
+.ss__nav[hidden] {
+  display: none;
+}
 .ss__nav .icon {
   width: 16px;
   height: 16px;
@@ -3811,4 +3815,10 @@ button.knob__btn:active { background: var(--placeholder); }
   opacity: .94;
   color: var(--text);
   border-color: var(--accent);
+}
+/* Màn dọc hẹp: thanh chọn hoạt cảnh chiếm gần hết bề ngang → nhãn chặng xuống dưới nó */
+@media (orientation: portrait) {
+  .vss__badge {
+    top: calc(var(--sp-2) + 50px);
+  }
 }

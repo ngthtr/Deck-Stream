@@ -242,6 +242,18 @@ hiển thị; bật "giảm chuyển động" thì cảnh đứng yên. Số cá
 (máy yếu: `fps: 20`, `fishMax: 8`). Mã: `js/ui/components/fishtank.js` (mô phỏng), `aquarium/scene.js` (cảnh),
 `aquarium/species.js` (các loài). Không cần gì thêm ở server.
 
+### Âm thanh theo mùa của hoạt cảnh xe / tàu
+
+Các màn hình chờ Vehicles và Trains có âm thanh môi trường chạy theo chặng đang đi: mưa, gió bão, tiếng sấm khi có tia
+sét, bão tuyết hú, gió thu, chim mùa xuân, ve mùa hạ, sóng biển, suối. Chuyển chặng thì âm thanh hoà dần vào nhau.
+
+Nút **loa** ở góc trên phải (cạnh tên hoạt cảnh) tắt / bật âm thanh, lần sau mở vẫn nhớ; không ảnh hưởng tới nhạc.
+Trình duyệt chỉ cho phát tiếng sau **lần chạm đầu tiên** kể từ khi tải trang. Rời tab màn hình chờ hoặc tắt màn thì
+tự im. Độ to chung và khoảng cách giữa hai tiếng sấm: `CONFIG.screensaver.ambience` trong `js/config.js`; độ to từng
+loại theo mùa / thời tiết: `js/ui/components/screensavers/ambience/mix.js`.
+
+File nằm sẵn trong `assets/sounds/` (khoảng 2 MB, Ogg), giấy phép CC0 — nguồn từng file ở `assets/sounds/README.txt`.
+
 ### Nhạc kèm màn hình chờ (list GTA VI)
 
 Viên thuốc **♪ Music** ở góc dưới trái tab màn hình chờ mở danh sách nhạc; chọn bài là phát, kèm nút ⏮ ⏯ ⏭.

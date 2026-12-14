@@ -109,6 +109,11 @@ export const CONFIG = Object.freeze({
   screensaver: Object.freeze({
     fps: 45,
     hintMs: 5000,
+    /** Âm thanh môi trường (mưa, gió, sấm, bão tuyết…) của hoạt cảnh xe / tàu */
+    ambience: Object.freeze({
+      volume: 0.8, // 0–1
+      thunderGapMs: 1700, // hai tiếng sấm cách nhau ít nhất
+    }),
   }),
 
   /** Bể cá (trong bộ sưu tập màn hình chờ): số cá tự theo diện tích màn hình trong khoảng [fishMin, fishMax] */
@@ -135,6 +140,7 @@ export const CONFIG = Object.freeze({
   storageKeys: Object.freeze({
     page: 'ssc.page',
     screensaver: 'ssc.screensaver', // màn hình chờ đang chọn ở tab cuối
+    ambienceMuted: 'ssc.ambienceMuted', // tắt âm thanh môi trường của màn hình chờ
     music: 'ssc.music', // bài nhạc đang chọn ở tab màn hình chờ { playlist, track }
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',

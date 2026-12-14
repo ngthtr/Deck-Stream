@@ -287,6 +287,7 @@ function buildSteamBody() {
 export function createTrainScene(el, scene, opts) {
   opts = opts || {};
   const fps = opts.fps || 45;
+  const sound = opts.sound || null; // âm thanh môi trường: nhận thời tiết (setEnv) + tia sét (thunder)
   const isSteam = scene.train === 'steam';
 
   el.classList.add('vss', 'vss--train');
@@ -946,6 +947,7 @@ export function createTrainScene(el, scene, opts) {
     snowW: 0,
     autumnW: 0,
     springW: 0,
+    summerW: 0,
     oceanW: 0,
     riverW: 0,
   };
@@ -960,6 +962,7 @@ export function createTrainScene(el, scene, opts) {
     env.snowW = 0;
     env.autumnW = 0;
     env.springW = 0;
+    env.summerW = 0;
     env.oceanW = 0;
     env.riverW = 0;
     for (let i = 0; i < mtnGroups.length; i++) mtnGroups[i].weight = 0;
@@ -977,6 +980,7 @@ export function createTrainScene(el, scene, opts) {
       if (st.weather === 'snow') env.snowW += w;
       if (st.season === 'autumn') env.autumnW += w;
       if (st.season === 'spring') env.springW += w;
+      if (st.season === 'summer') env.summerW += w;
       if (st.water === 'ocean') env.oceanW += w;
       else if (st.water === 'river') env.riverW += w;
     }
@@ -1004,6 +1008,7 @@ export function createTrainScene(el, scene, opts) {
     boltMain.setAttribute('d', mainD);
     boltBranch.setAttribute('d', branchD);
     lightningT = 0.44;
+    if (sound) sound.thunder();
     nextBoltIn = 0.65 + Math.random() * 1.35;
   }
 
@@ -1031,6 +1036,7 @@ export function createTrainScene(el, scene, opts) {
     if (sparkT > 0) sparkT = Math.max(0, sparkT - dt);
 
     updateEnvWeights();
+    if (sound) sound.setEnv(env);
 
     if (hasStorm) {
       if (lightningT > 0) lightningT = Math.max(0, lightningT - dt);

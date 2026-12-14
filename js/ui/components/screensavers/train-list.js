@@ -203,7 +203,8 @@ function createTrainItem(scene) {
   return {
     id: scene.id,
     name: scene.name,
-    mount(stage) {
+    ambience: true, // có âm thanh theo mùa / thời tiết
+    mount(stage, store, sound) {
       stage.innerHTML =
         '<div class="vss-stage" data-ref="box" role="button" tabindex="0" aria-label="' + scene.name + ' — tap to interact">' +
         '<div class="vss__hint" data-ref="hint"></div>' +
@@ -213,7 +214,7 @@ function createTrainItem(scene) {
 
       const fps = (CONFIG.screensaver && CONFIG.screensaver.fps) || 45;
       const hintMs = (CONFIG.screensaver && CONFIG.screensaver.hintMs) || 5000;
-      const engine = createTrainScene(r.box, scene, { fps });
+      const engine = createTrainScene(r.box, scene, { fps, sound });
 
       let hinted = false;
       let hintTimer = 0;

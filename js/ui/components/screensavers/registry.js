@@ -22,6 +22,7 @@ COLLECTIONS.forEach((col) => {
       name: item.name,
       collectionId: col.id,
       collectionName: col.name,
+      ambience: !!item.ambience,
       mount: item.mount,
     });
   });
