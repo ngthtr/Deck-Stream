@@ -58,16 +58,13 @@ export function mountShell(app, store) {
     }
   );
 
-  // Trạng thái kết nối + lớp phủ "Đang kết nối lại…" (giữ nguyên số liệu cuối bên dưới)
-  // Lần kết nối đầu tiên (chưa từng online) chỉ báo ở thanh trạng thái, chưa phủ mờ;
-  // trừ khi nguồn báo hẳn "offline".
+  // Trạng thái kết nối: chỉ báo bằng chấm + chữ ở thanh trạng thái (không phủ mờ nội dung;
+  // số liệu cuối vẫn giữ nguyên).
   store.subscribe(
-    (s) => s.conn.status + '|' + s.conn.everOnline,
-    () => {
-      const c = store.getState().conn;
-      app.setAttribute('data-conn', c.status);
-      setText(r.conn, CONN_LABEL[c.status] || c.status);
-      app.classList.toggle('is-offline', c.status !== 'online' && (c.everOnline || c.status === 'offline'));
+    (s) => s.conn.status,
+    (status) => {
+      app.setAttribute('data-conn', status);
+      setText(r.conn, CONN_LABEL[status] || status);
     }
   );
 }

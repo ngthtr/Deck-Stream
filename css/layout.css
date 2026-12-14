@@ -156,60 +156,6 @@
   transform: scale(1.35);
 }
 
-/* ---------------------------------------------------------------- Lớp phủ mất kết nối */
-.offline {
-  position: absolute;
-  top: var(--status-h);
-  bottom: var(--dots-h);
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity .3s, visibility 0s .3s;
-  z-index: 3;
-}
-.offline::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--bg);
-  opacity: .62;
-}
-.app.is-offline .offline {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity .3s;
-}
-.offline__box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding: var(--sp-2) var(--sp-4);
-  border-radius: var(--radius-pill);
-  background: var(--card);
-  font-size: var(--fs-md);
-  color: var(--text);
-}
-.offline__spin {
-  width: 18px;
-  height: 18px;
-  margin-right: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  border-top-color: var(--accent);
-  animation: spin 1s steps(12) infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 /* ==========================================================================
    TRANG 1 — TỔNG QUAN
    ========================================================================== */
