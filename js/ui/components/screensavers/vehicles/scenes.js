@@ -13,6 +13,7 @@ export const VEHICLE_SCENES = [
     name: 'Aventador SVJ · Grand Tour',
     hint: 'Tap rear for V12 boost · front to flash',
     vehicle: 'aventadorSvj',
+    engineSound: { file: 'engine-v8', pitch: 1.4 }, // V12 rít cao hơn
     roadStyle: 'highway',
     baseSpeed: 900,
     speedWaveFreq: 0.55,
@@ -124,6 +125,7 @@ export const VEHICLE_SCENES = [
     name: 'F-150 Raptor · Overland',
     hint: 'Tap rear to launch · front for LED bar',
     vehicle: 'f150Raptor',
+    engineSound: { file: 'engine-v8', pitch: 1 },
     roadStyle: 'offroad',
     jumpPhysics: true,
     baseSpeed: 620,
@@ -240,6 +242,7 @@ export const VEHICLE_SCENES = [
     name: 'Peterbilt 389 · Cross-Country',
     hint: 'Tap rear for diesel boost · front for air horn',
     vehicle: 'peterbilt389',
+    engineSound: { file: 'engine-diesel', pitch: 1 },
     roadStyle: 'highway',
     baseSpeed: 620,
     speedWaveFreq: 0.38,

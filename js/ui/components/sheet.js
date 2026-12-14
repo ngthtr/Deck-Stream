@@ -19,8 +19,8 @@ function init() {
 
 /**
  * @typedef {{id:string, label:string, icon?:string, checked?:boolean, danger?:boolean, warn?:boolean,
- *            switch?:boolean} | {header:string}} SheetItem
- * Mục có `header` là tiêu đề nhóm. Mục `switch` hiện công tắc thay cho dấu ✓.
+ *            switch?:boolean, box?:boolean, disabled?:boolean} | {header:string}} SheetItem
+ * Mục có `header` là tiêu đề nhóm. Mục `switch` hiện công tắc, mục `box` hiện ô tích (chọn nhiều) thay cho dấu ✓.
  */
 
 function build(items) {
@@ -40,15 +40,22 @@ function build(items) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sheet__item' + (it.checked ? ' is-checked' : '') + (it.danger ? ' is-danger' : '') +
-      (it.warn ? ' is-warn' : '') + (it.switch ? ' sheet__item--switch' : '');
+      (it.warn ? ' is-warn' : '') + (it.switch ? ' sheet__item--switch' : '') + (it.box ? ' sheet__item--box' : '');
     if (it.switch) b.setAttribute('aria-pressed', String(!!it.checked));
+    if (it.box) {
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', String(!!it.checked));
+    }
+    if (it.disabled) b.setAttribute('aria-disabled', 'true'); // không dùng disabled: giữ focus khi dựng lại
     b.innerHTML = (it.icon ? icon(it.icon) : '') + '<span class="sheet__item-label"></span>' +
-      (it.switch ? '<span class="sheet__switch"></span>' : icon('check', 'sheet__check'));
+      (it.switch ? '<span class="sheet__switch"></span>'
+        : it.box ? '<span class="sheet__box">' + icon('check', 'sheet__check') + '</span>'
+          : icon('check', 'sheet__check'));
     b.querySelector('.sheet__item-label').textContent = it.label;
     b.setAttribute('data-id', it.id);
     b.addEventListener('click', () => {
       const cur = current;
-      if (!cur) return;
+      if (!cur || it.disabled) return;
       if (!cur.keepOpen) closeSheet();
       if (cur.onSelect) cur.onSelect(it.id);
     });
@@ -86,7 +93,7 @@ export function openSheet(opts) {
         document.activeElement.getAttribute('data-id');
       build(items);
       if (focusedId) {
-        const f = r.list.querySelector('[data-id="' + focusedId + '"]');
+        const f = r.list.querySelector('[data-id="' + CSS.escape(focusedId) + '"]');
         if (f) f.focus({ preventScroll: true });
       }
     },

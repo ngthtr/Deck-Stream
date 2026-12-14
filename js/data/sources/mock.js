@@ -147,6 +147,8 @@ export function createSource(options) {
     disks: [
       { id: '/mnt/data', name: 'Data', mount: '/mnt/data', usedGB: 1342, totalGB: 1863 },
       { id: '/media/backup', name: 'Backup', mount: '/media/backup', usedGB: 893, totalGB: 931 },
+      { id: '/mnt/games', name: 'Games', mount: '/mnt/games', usedGB: 610, totalGB: 931 },
+      { id: '/media/usb', name: 'USB', mount: '/media/usb', usedGB: 21, totalGB: 58 },
     ],
     down: { x: sc.net, v: 0 },
     up: { x: 0.6, v: 0 },

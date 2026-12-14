@@ -3,7 +3,7 @@
 // File chỉ tải khi lần đầu cần đến; đang tắt tiếng / trang khuất thì không tải, không phát.
 
 import { CONFIG } from '../../../../config.js';
-import { LAYERS, THUNDERS } from './mix.js';
+import { LAYERS, THUNDERS, engineLevel, engineRate } from './mix.js';
 
 const BASE = 'assets/sounds/';
 const LAYER_IDS = Object.keys(LAYERS);
@@ -26,6 +26,7 @@ export function createAmbience() {
   let suspendTimer = 0;
   let lastThunder = 0;
   let lastThunderId = '';
+  let engineName = ''; // file động cơ đang phát
 
   const buffers = {}; // tên file → AudioBuffer
   const pending = {}; // tên file → đang tải
@@ -71,6 +72,7 @@ export function createAmbience() {
     const src = ctx.createBufferSource();
     src.buffer = buffers[name];
     src.loop = true;
+    if (env && env.engine && name === env.engine.file) src.playbackRate.value = engineRate(env);
     src.connect(gain);
     src.start(0, Math.random() * src.buffer.duration);
     layers[name] = { src, gain, level: 0, stopTimer: 0 };
@@ -102,8 +104,19 @@ export function createAmbience() {
   function apply() {
     if (!ctx || !audible()) return;
     for (let i = 0; i < LAYER_IDS.length; i++) setLevel(LAYER_IDS[i], Math.min(1, LAYERS[LAYER_IDS[i]](env)));
+    applyEngine();
     // Sắp vào chặng bão: tải sẵn tiếng sấm cho kịp tia sét đầu tiên
     if (env.stormW > 0) THUNDERS.forEach(load);
+  }
+
+  function applyEngine() {
+    const name = env.engine ? env.engine.file : '';
+    if (engineName && engineName !== name) setLevel(engineName, 0);
+    engineName = name;
+    if (!name) return;
+    setLevel(name, Math.min(1, cfg.engineVolume * engineLevel(env)));
+    const l = layers[name];
+    if (l) l.src.playbackRate.setTargetAtTime(engineRate(env), ctx.currentTime, 0.3);
   }
 
   function stopStrikes() {
@@ -159,6 +172,8 @@ export function createAmbience() {
       env = null;
       lastUpdate = 0;
       LAYER_IDS.forEach(stopLayer);
+      if (engineName) stopLayer(engineName);
+      engineName = '';
       stopStrikes();
       sync();
     },

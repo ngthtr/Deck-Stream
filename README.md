@@ -242,10 +242,26 @@ hiển thị; bật "giảm chuyển động" thì cảnh đứng yên. Số cá
 (máy yếu: `fps: 20`, `fishMax: 8`). Mã: `js/ui/components/fishtank.js` (mô phỏng), `aquarium/scene.js` (cảnh),
 `aquarium/species.js` (các loài). Không cần gì thêm ở server.
 
+### Nhạc lái xe US / UK (playlist "Driving")
+
+Playlist **Driving** gồm 22 bài của nghệ sĩ Mỹ / Anh phát hành theo Creative Commons (Beastie Boys, My Morning Jacket,
+Nine Inch Nails, Spoon, Jonathan Coulton, Josh Woodward…). File nhạc không đưa lên git; tải bằng
+`sh assets/music/driving/download.sh`. Giấy phép từng bài ở `assets/music/driving/README.txt`: phần lớn chỉ cho dùng
+**phi thương mại**.
+
+### Nhạc theo mùa & thời tiết (playlist "Seasons")
+
+Playlist **Seasons** trong trình phát nhạc của tab màn hình chờ gồm 24 bài của Kevin MacLeod (incompetech.com,
+giấy phép CC BY 4.0), chia nhóm Spring / Summer / Autumn / Winter / Rain / Storm. File nhạc không đưa lên git;
+tải lại bằng `sh assets/music/seasons/download.sh` (danh sách + ghi công: `assets/music/seasons/README.txt`).
+
 ### Âm thanh theo mùa của hoạt cảnh xe / tàu
 
 Các màn hình chờ Vehicles và Trains có âm thanh môi trường chạy theo chặng đang đi: mưa, gió bão, tiếng sấm khi có tia
 sét, bão tuyết hú, gió thu, chim mùa xuân, ve mùa hạ, sóng biển, suối. Chuyển chặng thì âm thanh hoà dần vào nhau.
+Kèm tiếng động cơ / đoàn tàu ở mức vừa phải, cao độ và độ to tăng theo tốc độ (bấm tăng tốc là nghe rõ);
+độ to chỉnh ở `CONFIG.screensaver.ambience.engineVolume`.
+Mỗi chặng (mùa / thời tiết) kéo dài khoảng 5 phút — đổi ở `CONFIG.screensaver.journey.stageSec`.
 
 Nút **loa** ở góc trên phải (cạnh tên hoạt cảnh) tắt / bật âm thanh, lần sau mở vẫn nhớ; không ảnh hưởng tới nhạc.
 Trình duyệt chỉ cho phát tiếng sau **lần chạm đầu tiên** kể từ khi tải trang. Rời tab màn hình chờ hoặc tắt màn thì

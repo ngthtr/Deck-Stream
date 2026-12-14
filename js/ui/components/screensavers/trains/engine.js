@@ -5,6 +5,7 @@
 //      cabin cửa vòm, toa than 2 giá chuyển hướng, bánh nan hoa có đối trọng + cơ cấu thanh truyền & con trượt thực.
 
 import { observeSize, clamp } from '../../../dom.js';
+import { CONFIG } from '../../../../config.js';
 import {
   CLOUD_SHAPES,
   SUN_MARKUP,
@@ -310,10 +311,16 @@ export function createTrainScene(el, scene, opts) {
         props: scene.props || ['pine', 'oak', 'pineSmall', 'cypress'],
       }];
 
+  const stageSpeed = scene.baseSpeed || 1200;
   let journeyAcc = 0;
   const stages = rawJourney.map((st, idx) => {
-    const len = st.length || 6000;
+    // `length` trong cấu hình là quãng đường gốc (quyết định độ dài cầu); chặng thực tế kéo dài
+    // tối thiểu CONFIG.screensaver.journey.stageSec giây ở tốc độ gốc để mùa / thời tiết không đổi quá nhanh
+    const baseLen = st.length || 6000;
+    const len = Math.max(baseLen, Math.round((st.durationSec || CONFIG.screensaver.journey.stageSec) * stageSpeed));
     const start = journeyAcc;
+    // Cầu giữ nguyên nhịp gốc, đặt giữa chặng
+    const bridgeStart = start + (len - baseLen * 0.72) * 0.5;
     journeyAcc += len;
     return {
       id: st.id || ('stage-' + idx),
@@ -332,8 +339,8 @@ export function createTrainScene(el, scene, opts) {
       mountainAmp: st.mountainAmp || scene.mountainAmp || 120,
       water: st.water || 'none',
       bridge: st.bridge || null,
-      bridgeStart: st.bridge ? start + len * 0.14 : -1,
-      bridgeEnd: st.bridge ? start + len * 0.86 : -1,
+      bridgeStart: st.bridge ? bridgeStart : -1,
+      bridgeEnd: st.bridge ? bridgeStart + baseLen * 0.72 : -1,
       props: (st.props && st.props.length) ? st.props : (scene.props || ['pine', 'oak', 'pineSmall', 'cypress']),
     };
   });
@@ -405,7 +412,7 @@ export function createTrainScene(el, scene, opts) {
       }
     }
     const st = stages[idx];
-    const fadeHalf = Math.min(720, st.length * 0.22);
+    const fadeHalf = Math.min(stageSpeed * CONFIG.screensaver.journey.stageFadeSec, st.length * 0.22);
     const distFromStart = m - st.start;
     const distToEnd = st.end - m;
     if (distFromStart < fadeHalf) {
@@ -950,6 +957,8 @@ export function createTrainScene(el, scene, opts) {
     summerW: 0,
     oceanW: 0,
     riverW: 0,
+    engine: scene.engineSound || null, // tiếng động cơ cho âm thanh môi trường
+    throttle: 1,
   };
   function updateEnvWeights() {
     computeStageWeights(worldX);
@@ -1054,6 +1063,7 @@ export function createTrainScene(el, scene, opts) {
     const targetSpeed = (scene.baseSpeed || 1200) * (boostT > 0 ? 1.45 : 1);
     speed += (targetSpeed - speed) * Math.min(1, dt * 4.5);
     worldX += speed * dt;
+    env.throttle = speed / stageSpeed;
 
     for (let i = 0; i < wheels.length; i++) {
       const wo = wheels[i];

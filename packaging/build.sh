@@ -45,10 +45,23 @@ pip_target() {
   pip_ install --break-system-packages "$@" 2>/dev/null || pip_ install "$@"
 }
 
-copy_app() {  # $1 = thư mục đích
+copy_app() {  # $1 = thư mục đích (không kèm file nhạc: gói phát hành không được phân phối lại nhạc)
   mkdir -p "$1"
-  (cd "$ROOT" && tar --exclude=__pycache__ --exclude='*.pyc' --exclude=server/tests -cf - "${APP_FILES[@]}") \
+  (cd "$ROOT" && tar --exclude=__pycache__ --exclude='*.pyc' --exclude=server/tests \
+      --exclude='assets/music/*.mp3' --exclude='assets/music/*.m4a' --exclude='assets/music/*.ogg' -cf - "${APP_FILES[@]}") \
     | tar -xf - -C "$1"
+}
+
+# Sau khi nén: thêm nhạc đã tải vào thư mục chạy được trên chính máy này (gói nén vẫn không có nhạc).
+add_local_music() {  # $1 = thư mục đích, $2 = hệ điều hành của bản này (uname -s)
+  [ "$(uname -s)" = "$2" ] || return 0
+  local f n=0
+  while IFS= read -r f; do
+    mkdir -p "$1/$(dirname "$f")"
+    ln -f "$ROOT/$f" "$1/$f" 2>/dev/null || cp -p "$ROOT/$f" "$1/$f"
+    n=$((n + 1))
+  done < <(cd "$ROOT" && find assets/music -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.ogg' \))
+  log "Nhạc: thêm $n file vào $1 (chỉ máy này, không có trong gói nén)"
 }
 
 build_info() {  # $1 = thư mục đích, $2 = dòng Python, $3 = file lock
@@ -92,6 +105,7 @@ build_linux() {
   build_info "$out" "python3 của máy (đã thử 3.12)" "$HERE/lock-linux.txt"
 
   (cd "$DIST" && tar -czf ssc-linux-x86_64.tar.gz ssc-linux)
+  add_local_music "$out" Linux
   log "Linux: xong — $(du -sh "$out" | cut -f1) ($(du -h "$DIST/ssc-linux-x86_64.tar.gz" | cut -f1) nén)"
 }
 
@@ -118,6 +132,7 @@ build_macos() {  # $1 = arm64 | x86_64
   build_info "$out" "python3 của máy (macOS $arch, mọi Python 3 ≥ 3.8)" "$HERE/lock-macos.txt"
 
   (cd "$DIST" && tar -czf "ssc-macos-$arch.tar.gz" "ssc-macos-$arch")
+  add_local_music "$out" Darwin
   log "macOS ($arch): xong — $(du -sh "$out" | cut -f1) ($(du -h "$DIST/ssc-macos-$arch.tar.gz" | cut -f1) nén)"
 }
 

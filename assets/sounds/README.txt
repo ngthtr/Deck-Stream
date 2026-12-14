@@ -16,3 +16,9 @@ thunder-1.ogg   3115 Thunder #4
 thunder-2.ogg   3179 Thunder #6
 thunder-3.ogg   3180 Thunder #7
 thunder-4.ogg   2718 Thunder #1
+
+Tiếng động cơ (Ogg Opus mono 48 kb/s, vòng lặp nối liền mạch, cao độ đổi theo tốc độ trong player.js):
+engine-v8.ogg      0534 AC Cobra Engine            (F-150 Raptor; Aventador phát cao hơn 1.4×)
+engine-diesel.ogg  1443 Truck Engine #2            (Peterbilt 389)
+train-hsr.ogg      0635 Eurostar car               (Shinkansen N700S)
+train-steam.ogg    3016 Steam locomotive #1        (đầu máy hơi nước 4-6-4)

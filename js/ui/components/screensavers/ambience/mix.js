@@ -5,9 +5,23 @@
  * Trọng số 0–1 do engine hoạt cảnh tính theo vị trí trên hành trình (chuyển chặng thì tăng/giảm dần).
  * @typedef {{
  *   rainW:number, stormW:number, snowW:number, springW:number, summerW:number, autumnW:number,
- *   birdsW:number, oceanW:number, riverW:number
+ *   birdsW:number, oceanW:number, riverW:number,
+ *   engine:?EngineSound, throttle:number
  * }} SceneEnv
+ * engine: tiếng động cơ của hoạt cảnh (null = không có); throttle: tốc độ hiện tại / tốc độ gốc.
  */
+
+/** @typedef {{file:string, pitch:number}} EngineSound — pitch: tốc độ phát ở tốc độ gốc */
+
+/** Động cơ hơi nhỏ đi khi bão / bão tuyết át tiếng, to lên khi tăng tốc */
+export function engineLevel(e) {
+  return (1 - e.stormW * 0.25 - e.snowW * 0.15) * Math.min(1.25, Math.sqrt(e.throttle || 1));
+}
+
+/** Tốc độ phát (= cao độ) theo ga: tăng tốc 1.5× → cao hơn ~1.3× */
+export function engineRate(e) {
+  return e.engine.pitch * Math.pow(e.throttle || 1, 0.6);
+}
 
 /** Trời yên: 1 khi không mưa, không tuyết */
 const calm = (e) => Math.max(0, 1 - e.rainW - e.snowW);

@@ -52,6 +52,12 @@ def ui_paths(root):
 MEDIA_EXT = (".mp3", ".m4a", ".ogg")  # file nhạc (assets/music/): lớn, chỉ băm cỡ + thời điểm sửa
 
 
+def push_timeout(path):
+    """Hạn chờ `adb push` (giây): 120 s + thời gian chép ở 0.5 MB/s (thư mục nhạc có thể > 100 MB, adb qua Wi-Fi chậm)."""
+    files = [path] if os.path.isfile(path) else [os.path.join(d, f) for d, _, fs in os.walk(path) for f in fs]
+    return 120 + sum(os.path.getsize(f) for f in files) / 500e3
+
+
 def ui_version(root):
     """Mã băm của giao diện + httpd.sh: khác bản trên điện thoại → chép lại."""
     h = hashlib.sha1()
@@ -139,7 +145,8 @@ class PhoneLink:
             if not os.path.exists(p):
                 continue
             dest = new + "/" + (item if os.path.isfile(p) else os.path.dirname(item)).strip("/")
-            await self.adb("push", p, dest.rstrip("/") + ("/" if os.path.isdir(p) else ""), timeout=120)
+            await self.adb("push", p, dest.rstrip("/") + ("/" if os.path.isdir(p) else ""),
+                           timeout=push_timeout(p))
         await self.adb("push", os.path.join(self.root, HTTPD), new + "/.httpd.sh", timeout=30)
         await self.shell("echo %s > %s/.version" % (ui_version(self.root), new))
         await self.shell("rm -rf {d}.old; [ -d {d} ] && mv {d} {d}.old; mv {d}.new {d}; rm -rf {d}.old".format(d=DIR))

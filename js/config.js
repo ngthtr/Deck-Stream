@@ -113,7 +113,11 @@ export const CONFIG = Object.freeze({
     ambience: Object.freeze({
       volume: 0.8, // 0–1
       thunderGapMs: 1700, // hai tiếng sấm cách nhau ít nhất
+      engineVolume: 0.35, // tiếng động cơ / đoàn tàu, so với các lớp mùa / thời tiết (0–1)
     }),
+    /** Hoạt cảnh xe / tàu: mỗi chặng (mùa + thời tiết + địa hình) kéo dài bấy nhiêu giây ở tốc độ gốc,
+     *  chuyển chặng pha trộn mượt trong khoảng 2 × stageFadeSec giây */
+    journey: Object.freeze({ stageSec: 300, stageFadeSec: 4 }),
   }),
 
   /** Bể cá (trong bộ sưu tập màn hình chờ): số cá tự theo diện tích màn hình trong khoảng [fishMin, fishMax] */
@@ -134,11 +138,12 @@ export const CONFIG = Object.freeze({
   burnInIntervalMs: 3 * 60 * 1000,
   burnInRadiusPx: 2,
 
-  /** Ô Disk hiện tối đa bấy nhiêu ổ cùng lúc; thừa thì "+N", chạm ô để xem hết */
+  /** Ô Disk hiện tối đa bấy nhiêu ổ cùng lúc; chạm ô để xem hết và chọn ổ nào được hiện */
   diskRowsMax: 3,
 
   storageKeys: Object.freeze({
     page: 'ssc.page',
+    disks: 'ssc.disks', // id (điểm mount) các ổ được chọn hiện trên ô Disk
     screensaver: 'ssc.screensaver', // màn hình chờ đang chọn ở tab cuối
     ambienceMuted: 'ssc.ambienceMuted', // tắt âm thanh môi trường của màn hình chờ
     music: 'ssc.music', // bài nhạc đang chọn ở tab màn hình chờ { playlist, track }

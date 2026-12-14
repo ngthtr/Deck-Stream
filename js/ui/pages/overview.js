@@ -2,7 +2,7 @@
 // CPU · RAM · GPU / Mạng · Ổ đĩa · Bật máy. Trường nào PC không gửi thì ô hiện "--".
 // Khung DOM dựng MỘT lần; sau đó chỉ cập nhật textContent / thuộc tính.
 
-import { icon, refs, setText, setAttr, toggleClass } from '../dom.js';
+import { icon, refs, setText, setAttr, toggleClass, storage } from '../dom.js';
 import { fmtInt, fmtRate, uptimeParts, fmtSince } from '../format.js';
 import { level, shallowEqual } from '../../data/selectors.js';
 import { CONFIG } from '../../config.js';
@@ -127,11 +127,15 @@ export function mountOverview(root, store) {
   });
 
   // ---------------------------------------------------------------- ổ đĩa
-  // PC có nhiều ổ → hiện cùng lúc mọi ổ (tối đa CONFIG.diskRowsMax dòng; thừa thì "+N", chạm để xem hết).
+  // PC có nhiều ổ → hiện cùng lúc tối đa CONFIG.diskRowsMax ổ; chạm ô để xem hết và tích chọn ổ nào được hiện.
   // Dòng DOM chỉ dựng lại khi danh sách ổ đổi (cắm/rút ổ); mỗi giây chỉ cập nhật chữ + thanh.
   let diskKey = '';
   let diskRows = [];
   let diskAll = [];
+  let diskShown = [];
+  let diskSheet = null;
+  const savedDisks = storage.get(CONFIG.storageKeys.disks, []);
+  let diskPicked = Array.isArray(savedDisks) ? savedDisks : []; // id các ổ đã tích; rỗng = tự chọn
 
   function diskPct(d) {
     return d && d.totalGB ? (d.usedGB / d.totalGB) * 100 : null;
@@ -173,31 +177,42 @@ export function mountOverview(root, store) {
     });
   }
 
+  /**
+   * Các ổ hiện trên ô: ổ người dùng đã tích (nếu đang cắm), chưa chọn gì thì lấy các ổ đầu danh sách.
+   * Ổ đã tích mà đang rút vẫn được nhớ; cắm lại là hiện lại (nếu còn chỗ).
+   */
+  function pickDisks(list) {
+    const has = (id) => list.some((d) => d.id === id);
+    const ids = diskPicked.filter(has).slice(0, CONFIG.diskRowsMax);
+    return ids.length ? list.filter((d) => ids.indexOf(d.id) >= 0) : list.slice(0, CONFIG.diskRowsMax);
+  }
+
   function renderDisk(st) {
     const list = st.disks && st.disks.length ? st.disks : st.disk ? [Object.assign({ id: '/', name: 'System' }, st.disk)] : [];
+    const changed = list.map((d) => d.id).join('\n') !== diskAll.map((d) => d.id).join('\n');
     diskAll = list;
-    const multi = list.length > 1;
+    diskShown = pickDisks(list);
+    if (changed) refreshDiskSheet(); // cắm/rút ổ trong lúc đang mở danh sách
+    const multi = diskShown.length > 1;
     toggleClass(r.diskCard, 'is-multi', multi);
+    setMore(list.length - diskShown.length);
 
     if (!multi) {
-      const disk = list[0];
+      const disk = diskShown[0];
       const pct = diskPct(disk);
       setText(r.diskPct, fmtInt(pct));
-      setText(r.diskSub, disk ? fmtDiskSub(disk) : '\u00a0');
+      setText(r.diskSub, disk ? fmtDiskSub(disk) : ' ');
       setBar(r.diskBar, pct);
-      setMore(0);
       return;
     }
 
-    const shown = list.slice(0, CONFIG.diskRowsMax);
-    const key = shown.map((d) => d.id).join('\n');
+    const key = diskShown.map((d) => d.id).join('\n');
     if (key !== diskKey) {
       diskKey = key;
-      buildDiskRows(shown);
-      setAttr(r.diskList, 'data-n', shown.length);
+      buildDiskRows(diskShown);
     }
-    for (let i = 0; i < shown.length; i++) {
-      const d = shown[i];
+    for (let i = 0; i < diskShown.length; i++) {
+      const d = diskShown[i];
       const row = diskRows[i];
       const pct = diskPct(d);
       setText(row.name, d.name);
@@ -207,38 +222,75 @@ export function mountOverview(root, store) {
       toggleClass(row.pct, 'is-warn', lv === 'warn');
       toggleClass(row.pct, 'is-danger', lv === 'danger');
     }
-    setMore(list.length - shown.length);
   }
 
-  /** Số ổ không vừa ô: hiện "+N ⌄" cạnh nhãn, cả ô thành nút mở danh sách đầy đủ. */
-  function setMore(n) {
-    toggleClass(r.diskCard, 'is-pickable', n > 0);
-    setText(r.diskMoreN, n > 0 ? '+' + n : '');
-    if (n > 0) {
+  /** Có ≥ 2 ổ: cả ô là nút mở danh sách; cạnh nhãn hiện "+N ⌄" (N ổ đang ẩn), kèm tên ổ nếu chỉ hiện 1 ổ. */
+  function setMore(hidden) {
+    const pickable = diskAll.length > 1;
+    toggleClass(r.diskCard, 'is-pickable', pickable);
+    const bits = [];
+    if (pickable && diskShown.length === 1) bits.push(diskShown[0].name);
+    if (hidden > 0) bits.push('+' + hidden);
+    setText(r.diskMoreN, bits.join(' '));
+    if (pickable) {
       setAttr(r.diskCard, 'role', 'button');
       setAttr(r.diskCard, 'tabindex', '0');
       setAttr(r.diskCard, 'aria-haspopup', 'dialog');
-      setAttr(r.diskCard, 'aria-label', 'Disks: ' + diskAll.length + '. Tap to see all');
+      setAttr(r.diskCard, 'aria-label', 'Disks: ' + diskAll.length + '. Tap to choose which to show');
     } else if (r.diskCard.hasAttribute('role')) {
       ['role', 'tabindex', 'aria-haspopup', 'aria-label'].forEach((a) => r.diskCard.removeAttribute(a));
     }
   }
 
+  // Danh sách đầy đủ, mỗi ổ một ô tích: luôn giữ ít nhất 1 ổ, tối đa CONFIG.diskRowsMax ổ.
+  function diskSheetItems() {
+    const max = CONFIG.diskRowsMax;
+    const n = diskShown.length;
+    const full = n >= max;
+    const header = 'Shown ' + n + ' / ' + max + (full && diskAll.length > n ? ' · untick one to pick another' : '');
+    return [{ header }].concat(diskAll.map((d) => {
+      const lv = level(diskPct(d), CONFIG.thresholds.diskUsed);
+      const checked = diskShown.indexOf(d) >= 0;
+      return {
+        id: d.id,
+        label: d.name + ' — ' + fmtInt(diskPct(d)) + '% · ' + fmtDiskSub(d),
+        icon: 'disk',
+        box: true,
+        checked,
+        disabled: checked ? n === 1 : full,
+        warn: lv === 'warn',
+        danger: lv === 'danger',
+      };
+    }));
+  }
+  function refreshDiskSheet() {
+    if (diskSheet && diskSheet.isOpen()) diskSheet.update(diskSheetItems());
+  }
+
+  function toggleDisk(id) {
+    const ids = diskShown.map((d) => d.id);
+    const at = ids.indexOf(id);
+    if (at >= 0) ids.splice(at, 1);
+    else ids.push(id);
+    if (!ids.length || ids.length > CONFIG.diskRowsMax) return;
+    // ổ đã tích nhưng đang rút: giữ lại ở cuối (nhường chỗ cho ổ đang cắm)
+    const absent = diskPicked.filter((p) => !diskAll.some((d) => d.id === p));
+    diskPicked = ids.concat(absent);
+    storage.set(CONFIG.storageKeys.disks, diskPicked);
+    renderDisk({ disks: diskAll });
+    refreshDiskSheet();
+  }
+
   function openDiskSheet() {
-    if (diskAll.length <= CONFIG.diskRowsMax) return;
-    openSheet({
+    if (diskAll.length < 2) return;
+    diskSheet = openSheet({
       title: 'Disk',
-      items: diskAll.map((d) => {
-        const lv = level(diskPct(d), CONFIG.thresholds.diskUsed);
-        return {
-          id: d.id,
-          label: d.name + ' — ' + fmtInt(diskPct(d)) + '% · ' + fmtDiskSub(d),
-          icon: 'disk',
-          warn: lv === 'warn',
-          danger: lv === 'danger',
-        };
-      }),
-      onSelect: () => {},
+      keepOpen: true,
+      items: diskSheetItems(),
+      onSelect: toggleDisk,
+      onClose: () => {
+        diskSheet = null;
+      },
     });
   }
   r.diskCard.addEventListener('click', openDiskSheet);

@@ -12,6 +12,7 @@ export const TRAIN_SCENES = [
     hint: 'Tap for bullet boost & pantograph spark',
     train: 'shinkansen',
     baseSpeed: 1180,
+    engineSound: { file: 'train-hsr', pitch: 1 },
     windSpeed: 1480,
     journey: [
       {
@@ -108,6 +109,7 @@ export const TRAIN_SCENES = [
     hint: 'Tap for steam whistle & smoke burst',
     train: 'steam',
     baseSpeed: 560,
+    engineSound: { file: 'train-steam', pitch: 1 },
     windSpeed: 820,
     journey: [
       {
