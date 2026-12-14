@@ -46,6 +46,9 @@ case "$f" in
   *.woff) t='font/woff' ;;
   *.woff2) t='font/woff2' ;;
   *.md|*.txt) t='text/plain; charset=utf-8' ;;
+  *.mp3) t='audio/mpeg' ;;
+  *.m4a) t='audio/mp4' ;;
+  *.ogg) t='audio/ogg' ;;
   *) t='application/octet-stream' ;;
 esac
 

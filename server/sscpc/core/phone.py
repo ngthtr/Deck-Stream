@@ -49,13 +49,20 @@ def ui_paths(root):
     return out
 
 
+MEDIA_EXT = (".mp3", ".m4a", ".ogg")  # file nhạc (assets/music/): lớn, chỉ băm cỡ + thời điểm sửa
+
+
 def ui_version(root):
     """Mã băm của giao diện + httpd.sh: khác bản trên điện thoại → chép lại."""
     h = hashlib.sha1()
     for rel, p in ui_paths(root) + [("tools/android/httpd.sh", os.path.join(root, HTTPD))]:
         h.update(rel.encode() + b"\0")
-        with open(p, "rb") as f:
-            h.update(f.read())
+        if rel.lower().endswith(MEDIA_EXT):
+            st = os.stat(p)
+            h.update(("%d:%d" % (st.st_size, st.st_mtime_ns)).encode())
+        else:
+            with open(p, "rb") as f:
+                h.update(f.read())
         h.update(b"\0")
     return h.hexdigest()[:16]
 

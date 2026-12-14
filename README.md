@@ -88,7 +88,7 @@ khởi động lại thì chế độ `adb tcpip` mất, phải cắm dây chạ
 | `more than one device` | ghi `--adb SERIAL` vào `ssc-server.conf` (SERIAL lấy từ `adb devices`) |
 | Linux: `no permissions (missing udev rules?)` | `sudo apt install android-sdk-platform-tools-common`, rút ra cắm lại |
 | Windows: "Windows protected your PC" khi nháy đúp | More info → Run anyway (hoặc chuột phải file .zip → Properties → Unblock trước khi giải nén) |
-| Trang trên điện thoại hiện "Đang kết nối lại…" | server chưa chạy / đã tắt — chạy lại bước 4 |
+| Thanh trạng thái trên điện thoại báo "Offline"/"Connecting" | server chưa chạy / đã tắt — chạy lại bước 4 |
 | Muốn mở lại trang bằng tay | Windows `ssc-phone.cmd pc`, Linux `./ssc-phone pc` |
 
 Lệnh tay khác cho điện thoại (`ssc-phone -h`): `deploy` (giao diện với dữ liệu giả lập), `push`, `start` / `stop` /
@@ -241,6 +241,19 @@ Hiệu năng: hình vẽ (kể cả gradient) dựng một lần; mỗi khung ch
 hiển thị; bật "giảm chuyển động" thì cảnh đứng yên. Số cá / khung hình/giây: `CONFIG.aquarium` trong `js/config.js`
 (máy yếu: `fps: 20`, `fishMax: 8`). Mã: `js/ui/components/fishtank.js` (mô phỏng), `aquarium/scene.js` (cảnh),
 `aquarium/species.js` (các loài). Không cần gì thêm ở server.
+
+### Nhạc kèm màn hình chờ (list GTA VI)
+
+Viên thuốc **♪ Music** ở góc dưới trái tab màn hình chờ mở danh sách nhạc; chọn bài là phát, kèm nút ⏮ ⏯ ⏭.
+Nhạc **độc lập với hoạt cảnh**: đổi hoạt cảnh không dừng hay đổi nhạc, list nào cũng phát được ở hoạt cảnh nào. Hết
+bài tự sang bài kế (hết list quay lại đầu); điều khiển được từ màn hình khoá / tai nghe (Media Session).
+
+Nhạc phát **ngay trên điện thoại** (thẻ `<audio>`), không gửi lệnh gì lên PC. App không kèm file nhạc (bản quyền):
+chép file `.mp3` của bạn vào `assets/music/gta6/`, đặt tên theo `assets/music/gta6/README.txt` (26 bài Rockstar đã công
+bố: 2 trailer, The Extended Look, singles của The Album). Bài thiếu file tự bị bỏ qua và hiện "(no file)" trong danh
+sách; không có file nào thì thanh nhạc báo "No audio files". File nhạc đã nằm trong `.gitignore`; server tự chép chúng
+lên điện thoại cùng giao diện. Thêm list mới: thêm một object vào `PLAYLISTS` trong
+`js/ui/components/screensavers/music/playlists.js`.
 
 ## Chạy thử không cần điện thoại / server
 

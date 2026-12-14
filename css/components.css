@@ -3131,6 +3131,58 @@ button.knob__btn:active { background: var(--placeholder); }
   outline-offset: -2px;
 }
 
+/* Thanh nhạc (góc dưới trái; góc trên trái là nhãn của hoạt cảnh) — độc lập với hoạt cảnh,
+   dùng chung kiểu viên thuốc của .ss__bar */
+.ssm {
+  top: auto;
+  right: auto;
+  bottom: var(--sp-2);
+  left: var(--sp-2);
+}
+.ssm__pick {
+  max-width: 30vw;
+}
+.ssm__note {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+.ssm__ctl {
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+.ssm.has-track .ssm__ctl {
+  display: inline-flex;
+}
+.ssm.is-playing {
+  opacity: .72;
+}
+.ssm.is-playing:hover,
+.ssm.is-playing:focus-within,
+.ssm.is-playing:active {
+  opacity: 1;
+}
+.ssm.is-playing .ssm__note,
+.ssm .ssm__play {
+  color: var(--accent);
+}
+.ssm.is-loading .ssm__play .icon {
+  animation: ssm-pulse 1s steps(8) infinite;
+}
+@keyframes ssm-pulse {
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssm.is-loading .ssm__play .icon { animation: none; }
+}
+@media (max-width: 720px), (orientation: portrait) {
+  .ssm__pick {
+    max-width: 46vw;
+  }
+}
+
 /* ==========================================================================
    MÀN HÌNH CHỜ Ô TÔ NÉT ĐƠN (js/ui/components/screensavers/vehicles/*.js)
    Phong cách tối giản đồng bộ hoàn toàn với app & linh vật: đơn sắc, nét vẽ đơn.

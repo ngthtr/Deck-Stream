@@ -1,0 +1,64 @@
+// playlists.js — Danh sách nhạc phát kèm màn hình chờ (tab cuối).
+// Nhạc phát NGAY TRÊN ĐIỆN THOẠI và độc lập với hoạt cảnh: list nào cũng mở được ở hoạt cảnh nào.
+//
+// App không kèm file nhạc (bản quyền). Chép file của bạn vào assets/music/<dir>/ đúng tên `file`
+// bên dưới (xem assets/music/<dir>/README.txt). Bài thiếu file sẽ tự bị bỏ qua khi phát.
+//
+// Muốn thêm list mới: thêm một object vào PLAYLISTS, mỗi bài { id, title, artist, file, group? }.
+// `group` là tiêu đề nhóm trong bảng chọn (bỏ trống = không chia nhóm).
+
+/**
+ * @typedef {{id:string, title:string, artist:string, file:string, group?:string}} Track
+ * @typedef {{id:string, name:string, dir:string, tracks:Track[]}} Playlist
+ */
+
+function t(group, title, artist, file) {
+  return { id: file.replace(/\.[^.]+$/, ''), title, artist, file, group };
+}
+
+/** GTA VI — các bài Rockstar đã công bố (2 trailer, The Extended Look, singles của The Album). */
+const GTA6 = {
+  id: 'gta6',
+  name: 'GTA VI',
+  dir: 'gta6',
+  tracks: [
+    t('Trailers', 'Love Is a Long Road', 'Tom Petty', 'love-is-a-long-road.mp3'),
+    t('Trailers', 'Hot Together', 'The Pointer Sisters', 'hot-together.mp3'),
+    t('Trailers', 'Everybody Have Fun Tonight', 'Wang Chung', 'everybody-have-fun-tonight.mp3'),
+    t('Trailers', "Talkin' to Myself Again", 'Tammy Wynette', 'talkin-to-myself-again.mp3'),
+    t('Trailers', 'Child Support', 'Zenglen', 'child-support.mp3'),
+    t('Trailers', 'Thunder Island', 'Jay Ferguson', 'thunder-island.mp3'),
+
+    t('Extended Look', 'Pop Bottles', 'Birdman ft. Lil Wayne', 'pop-bottles.mp3'),
+    t('Extended Look', 'Pound Town', 'Sexyy Red & Tay Keith', 'pound-town.mp3'),
+    t('Extended Look', 'Skrilla', 'Kodak Black', 'skrilla.mp3'),
+    t('Extended Look', 'Let Your Love Flow', 'The Bellamy Brothers', 'let-your-love-flow.mp3'),
+    t('Extended Look', 'Love Bites', 'Def Leppard', 'love-bites.mp3'),
+    t('Extended Look', 'People Are People', 'Depeche Mode', 'people-are-people.mp3'),
+    t('Extended Look', "But I Think It's a Dream", 'Captain & Tennille', 'but-i-think-its-a-dream.mp3'),
+    t('Extended Look', 'Cars and Girls', 'Prefab Sprout', 'cars-and-girls.mp3'),
+    t('Extended Look', 'Off the Grid', '!!! feat. Meah Pace', 'off-the-grid.mp3'),
+    t('Extended Look', 'Devil Woman', 'Cliff Richard', 'devil-woman.mp3'),
+    t('Extended Look', 'Se Me Nota (Agárrame)', 'Chimbala & Omega', 'se-me-nota.mp3'),
+    t('Extended Look', 'Against All Odds (Take a Look at Me Now)', 'Phil Collins', 'against-all-odds.mp3'),
+    t('Extended Look', "Mine O' Mine", 'Aluna & Jayda G', 'mine-o-mine.mp3'),
+    t('Extended Look', 'Inner Light', 'Elderbrook & Bob Moses', 'inner-light.mp3'),
+
+    t('The Album', "That's It", 'Yung Lean feat. Future & Metro Boomin', 'thats-it.mp3'),
+    t('The Album', 'RHYNO', 'Travis Scott', 'rhyno.mp3'),
+    t('The Album', 'Sexy Magic', 'CA7RIEL & Paco Amoroso, PinkPantheress, Fred again..', 'sexy-magic.mp3'),
+    t('The Album', 'Last Thing You Need', 'Morgan Wallen', 'last-thing-you-need.mp3'),
+    t('The Album', 'Macacoa 2000', 'Rauw Alejandro', 'macacoa-2000.mp3'),
+    t('The Album', 'Bright Lights, Big City', 'Keith Richards', 'bright-lights-big-city.mp3'),
+  ],
+};
+
+/** @type {Playlist[]} */
+export const PLAYLISTS = [GTA6];
+
+export function findPlaylist(id) {
+  for (let i = 0; i < PLAYLISTS.length; i++) {
+    if (PLAYLISTS[i].id === id) return PLAYLISTS[i];
+  }
+  return null;
+}

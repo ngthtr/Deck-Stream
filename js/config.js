@@ -135,6 +135,7 @@ export const CONFIG = Object.freeze({
   storageKeys: Object.freeze({
     page: 'ssc.page',
     screensaver: 'ssc.screensaver', // màn hình chờ đang chọn ở tab cuối
+    music: 'ssc.music', // bài nhạc đang chọn ở tab màn hình chờ { playlist, track }
     dimDuringTimer: 'ssc.dimDuringTimer',
     timerMode: 'ssc.timerMode',
     pomodoroPreset: 'ssc.pomodoroPreset', // chỉ số bộ thời lượng đang chọn

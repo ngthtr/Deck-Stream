@@ -3,3 +3,7 @@ __pycache__/
 packaging/dist/
 packaging/.cache/
 /ssc-server.conf
+# File nhạc tự chép cho màn hình chờ (không đưa lên git)
+/assets/music/**/*.mp3
+/assets/music/**/*.m4a
+/assets/music/**/*.ogg
